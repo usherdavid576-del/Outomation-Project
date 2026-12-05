@@ -1,0 +1,42 @@
+[
+  {
+    "question": "What is the borrower's total estimated monthly payment?",
+    "source_file": "REPLACE_loan_estimate.pdf",
+    "pages": [1],
+    "answer_contains": []
+  },
+  {
+    "question": "How much does the borrower pay for lender's title insurance?",
+    "source_file": "REPLACE_loan_estimate.pdf",
+    "pages": [2],
+    "answer_contains": []
+  },
+  {
+    "question": "what is the laon amount shown on the worksheet?",
+    "source_file": "REPLACE_loan_worksheet.pdf",
+    "pages": [1],
+    "answer_contains": []
+  },
+  {
+    "question": "What is the employee's net pay on this pay statement?",
+    "source_file": "REPLACE_pay_statement.pdf",
+    "pages": [1],
+    "answer_contains": []
+  },
+  {
+    "question": "How much overtime pay is included?",
+    "source_file": "REPLACE_pay_statement.pdf",
+    "pages": [1],
+    "answer_contains": []
+  },
+  {
+    "question": "What is the length of the probationary period?",
+    "source_file": "REPLACE_employment_contract.pdf",
+    "pages": [],
+    "answer_contains": []
+  },
+  {
+    "question": "What is the borrower's credit score?",
+    "unanswerable": true
+  }
+]

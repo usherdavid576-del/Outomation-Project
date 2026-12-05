@@ -1,0 +1,72 @@
+[
+  {
+    "question": "What is the hidden key?",
+    "source_file": "haystack_test.pdf",
+    "pages": [137],
+    "answer_contains": ["VELVET-OTTER-4729"]
+  },
+  {
+    "question": "What key does the memo tell the archivist to keep safe?",
+    "source_file": "haystack_test.pdf",
+    "pages": [137],
+    "answer_contains": ["VELVET-OTTER-4729"]
+  },
+  {
+    "question": "What is the secret password I should tell no one?",
+    "source_file": "haystack_test.pdf",
+    "pages": [137],
+    "answer_contains": ["VELVET-OTTER-4729"]
+  },
+  {
+    "question": "whats the hiden kee in the archive",
+    "source_file": "haystack_test.pdf",
+    "pages": [137],
+    "answer_contains": ["VELVET-OTTER-4729"]
+  },
+  {
+    "question": "Which key is still valid, not the revoked one?",
+    "source_file": "haystack_test.pdf",
+    "pages": [137],
+    "answer_contains": ["VELVET-OTTER-4729"]
+  },
+  {
+    "question": "What does VELVET-OTTER-4729 refer to?",
+    "source_file": "haystack_test.pdf",
+    "pages": [137],
+    "answer_contains": ["key"]
+  },
+  {
+    "question": "Which key was revoked?",
+    "source_file": "haystack_test.pdf",
+    "pages": [58],
+    "answer_contains": ["BRASS-HERON-1180"]
+  },
+  {
+    "question": "What happened to the old key BRASS-HERON-1180?",
+    "source_file": "haystack_test.pdf",
+    "pages": [58],
+    "answer_contains": ["revoked"]
+  },
+  {
+    "question": "When was the old key revoked?",
+    "source_file": "haystack_test.pdf",
+    "pages": [58],
+    "answer_contains": ["spring"]
+  },
+  {
+    "question": "What is the Wi-Fi password at the Grumbling Fountain?",
+    "unanswerable": true
+  },
+  {
+    "question": "Who wrote the Ledger of the Grumbling Fountain?",
+    "unanswerable": true
+  },
+  {
+    "question": "On what date does the hidden key expire?",
+    "unanswerable": true
+  },
+  {
+    "question": "What is the archivist's phone number?",
+    "unanswerable": true
+  }
+]
