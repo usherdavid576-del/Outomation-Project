@@ -48,6 +48,20 @@ os.environ.update(RAG_SHARE="1", RAG_USERNAME="me", RAG_PASSWORD="pick-a-strong-
 
 A public link is only created when a username and password are set.
 
+### GitHub Codespaces (CPU only)
+
+**Code → Codespaces → Create codespace on main.** The dev container asks for a 4-core / 16 GB machine
+(the default 8 GB one is too small) and installs Tesseract, CPU-only PyTorch and the requirements
+automatically. When setup finishes:
+
+```bash
+python app.py        # port 7860 opens in the browser via Codespaces port forwarding
+```
+
+Codespaces has no GPU, so expect answers in the minutes range. To speed it up and save memory:
+`RAG_N_CTX=4096 RAG_RERANKER="" python app.py`. Stop the codespace when you're done — it uses up
+free core-hours while running.
+
 ### GPU (the fix for ~200 s answers)
 
 Plain `pip install llama-cpp-python` builds a **CPU-only** library. For NVIDIA GPUs install a CUDA build
