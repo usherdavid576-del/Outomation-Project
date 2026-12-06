@@ -2,6 +2,34 @@
 
 **Results:** [`results/summary.md`](results/summary.md) (tables) · raw data in [`results/`](results/)
 
+## Findings (run of 2026-12-06: 50 trials + 50 controls + 3 rebuilds of the original, 2 h 51 min on 4 CPU cores)
+
+1. **Repeating the unchanged test is pointless.** Three from-scratch rebuilds of `haystack_test.pdf`
+   gave identical rankings and scores (max difference 0).
+2. **Retrieval finds the needle; re-ranking matters.** The needle is in the top 5 for 80.7% of
+   question×trial pairs with vector search alone, 94.0% with hybrid search, and 100% with the re-ranker
+   (Hit@1: 67.8% → 76.7% → 84.2%; chance is 0.4%). Hybrid + re-rank is the app's default.
+3. **The "I don't know" gate throws away correct retrievals.** With the needle in the top 5 every time,
+   the 0.02 cutoff still refuses 18.9% (95% CI 15.5–22.8%) of answerable questions before the LLM sees
+   them, entirely from two phrasings: the misspelled *"whats the hiden kee in the archive"* (refused in
+   100% of trials) and *"What is the secret password I should tell no one?"* (68%). Lowering the cutoff to
+   0.005 cuts false refusals to 12.7% and catches exactly as many needle-free controls (92.3%), but that
+   threshold is fitted to this gibberish test; check it on real documents first.
+4. **The control is well separated, but only by ranking, not by any safe fixed number.** For the same
+   question, the score with the needle present beat the needle-removed score in 100% of pairs (AUC
+   1.000), yet the gap can be tiny (lowest needle-present score 0.00033 vs. highest control 0.00022).
+5. **A question about the running header is never caught.** *"Who wrote the Ledger of the Grumbling
+   Fountain?"* scores ~0.35 with or without a needle, because every chunk starts with the unstripped
+   header "Ledger of the Grumbling Fountain – folio N". It always reaches the LLM.
+6. **The re-ranker falls for the distractor on the negation question.** For *"Which key is still valid,
+   not the revoked one?"* it ranked the revoked key first in 50/50 trials (valid key always 2nd). Without
+   re-ranking the valid key was first in 24%. Whether the LLM then picks the right key is untested.
+7. **No reliable depth effect.** Vector-only Hit@1 looks lower for needles on pages 81–160 (45–48% vs.
+   62–73%), but the 95% intervals overlap and nothing in vector search depends on page position, so
+   this is most likely noise from the surrounding text. The re-ranker is flat (75–80%) across depth.
+
+Full tables: [`results/summary.md`](results/summary.md).
+
 ## Question
 
 How reliably does the retrieval half of the pipeline find a single relevant sentence in a 200-page
