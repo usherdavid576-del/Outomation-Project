@@ -1,3 +1,4 @@
 trial,variant,repeat,seed,depth_stratum,valid_page,valid_line,revoked_page,revoked_line,pages_parsed,n_chunks,chunks_on_valid_page,chunks_on_revoked_page,chunks_with_valid_marker,chunks_with_revoked_marker,embed_cache_hits,embed_cache_misses,render_s,parse_s,index_s
 original,original,1,,,137,,58,,200,1480,8,9,1,1,0,0,0,0.59,116.44
 original,original,2,,,137,,58,,200,1480,8,9,1,1,0,0,0,0.56,105.63
+original,original,3,,,137,,58,,200,1480,8,9,1,1,0,0,0,0.43,120.71
