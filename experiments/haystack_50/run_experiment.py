@@ -324,13 +324,15 @@ def read_csv(path: Path) -> list[dict]:
 
 
 def versions() -> dict:
+    from importlib.metadata import PackageNotFoundError, version
+
     out = {"python": platform.python_version(), "platform": platform.platform(), "cpus": os.cpu_count()}
-    for pkg in ("torch", "transformers", "sentence_transformers", "llama_index.core", "fitz", "rank_bm25", "numpy"):
+    for pkg in ("torch", "transformers", "sentence-transformers", "llama-index-core",
+                "llama-index-embeddings-huggingface", "pymupdf", "rank-bm25", "numpy"):
         try:
-            mod = __import__(pkg, fromlist=["_"])
-            out[pkg] = getattr(mod, "__version__", None) or getattr(mod, "VersionBind", None) or "?"
-        except Exception as exc:  # pragma: no cover
-            out[pkg] = f"unavailable ({type(exc).__name__})"
+            out[pkg] = version(pkg)
+        except PackageNotFoundError:
+            out[pkg] = "not installed"
     return out
 
 
@@ -725,6 +727,25 @@ def summarize(results: Path, k: int = 5) -> None:
             "|---|---|---|",
         ]
         md += [f"| {s['threshold']} | {pct(s['false_refusal'])} | {pct(s['control_caught'])} |" for s in sweep]
+        md += ["", "Per question (median top-1 re-rank score · share of trials where the gate fires):", "",
+               "| question | answerable with needle? | needle present | needle removed (control) |",
+               "|---|---|---|---|"]
+        gate["per_question"] = []
+        rer_needle_all = [r for r in needle if r["mode"] == "hybrid_rerank" and r["top1_rerank"] is not None]
+        for qid in sorted({r["qid"] for r in rer_control}):
+            n_rows = [r for r in rer_needle_all if r["qid"] == qid]
+            c_rows = [r for r in rer_control if r["qid"] == qid]
+            entry = {
+                "qid": qid, "question": c_rows[0]["question"], "answerable": bool(c_rows[0]["target"]),
+                "needle_median": median(r["top1_rerank"] for r in n_rows) if n_rows else None,
+                "needle_gated": mean(r["top1_rerank"] < gate_t for r in n_rows) if n_rows else None,
+                "control_median": median(r["top1_rerank"] for r in c_rows),
+                "control_gated": mean(r["top1_rerank"] < gate_t for r in c_rows),
+            }
+            gate["per_question"].append(entry)
+            needle_cell = (f"{entry['needle_median']:.4f} · {pct(entry['needle_gated'])}" if n_rows else "—")
+            md.append(f"| {entry['question']} | {'yes' if entry['answerable'] else 'no'} | {needle_cell} | "
+                      f"{entry['control_median']:.4f} · {pct(entry['control_gated'])} |")
         md.append("")
 
     # ---------------------------------------------------------------- original reference + timing
@@ -782,7 +803,7 @@ def summarize(results: Path, k: int = 5) -> None:
             + (f", {timing['index_s_control_mean']:.0f} s per control ({pct(timing['control_embed_cache_hit_rate'])} "
                "of its chunks were identical to its twin's and reused)" if hc else "") + ".",
             "- Mean query time: " + ", ".join(f"{m} {v:.2f} s" for m, v in timing["query_s_mean"].items()) + ".",
-            f"- Environment: {meta.get('versions', {})}",
+            "- Environment: " + ", ".join(f"{k} {v}" for k, v in meta.get("versions", {}).items()) + ".",
             "",
         ]
 
