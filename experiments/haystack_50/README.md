@@ -1,8 +1,14 @@
 # Haystack experiment: 50 randomized trials + needle-free controls
 
-**Results:** [`results/summary.md`](results/summary.md) (tables) · raw data in [`results/`](results/)
+This folder holds three runs:
 
-## Findings (run of 2026-12-06: 50 trials + 50 controls + 3 rebuilds of the original, 2 h 51 min on 4 CPU cores)
+| Folder | What it is |
+|---|---|
+| [`results_before_fixes/`](results_before_fixes/) | retrieval, 50 trials + 50 controls, on the code as it was. The findings below come from this run and are what motivated the fixes. |
+| [`results/`](results/) | the same 50 trials re-run after the ingestion and gate fixes |
+| [`results_answers/`](results_answers/) | answer grading: Mistral-7B actually run on a subset, needle present vs. removed |
+
+## Findings, before the fixes (2026-12-06: 50 trials + 50 controls + 3 rebuilds, 2 h 51 min on 4 CPU cores)
 
 1. **Repeating the unchanged test is pointless.** Three from-scratch rebuilds of `haystack_test.pdf`
    gave identical rankings and scores (max difference 0).
@@ -28,7 +34,7 @@
    62–73%), but the 95% intervals overlap and nothing in vector search depends on page position, so
    this is most likely noise from the surrounding text. The re-ranker is flat (75–80%) across depth.
 
-Full tables: [`results/summary.md`](results/summary.md).
+Full tables: [`results_before_fixes/summary.md`](results_before_fixes/summary.md).
 
 ## Question
 
@@ -81,10 +87,11 @@ For every haystack × question × retrieval mode (`dense`, `hybrid`, `hybrid_rer
 | File | Contents |
 |---|---|
 | `run_experiment.py` | generator + runner + summarizer (everything needed to reproduce) |
-| `results/config.json` | seeds, every `RAG_*` setting, library versions, start/end time |
-| `results/haystacks.csv` | one row per haystack: needle pages/lines, chunk counts, timings |
-| `results/retrieval.csv` | one row per haystack × question × mode: ranks, scores, gate, top-20 ids |
-| `results/summary.md`, `results/summary.json` | the tables |
+| `<run>/config.json` | seeds, every `RAG_*` setting, library versions, start/end time |
+| `<run>/haystacks.csv` | one row per haystack: needle pages/lines, chunk counts, timings |
+| `<run>/retrieval.csv` | one row per haystack × question × mode: ranks, scores, gate, top-20 ids |
+| `<run>/answers.csv` | with `--answers`: one row per answer, with verdict, citations and timings |
+| `<run>/summary.md`, `<run>/summary.json` | the tables |
 
 ## Reproduce
 
@@ -115,6 +122,6 @@ every time. The first run downloads the BGE models from Hugging Face and NLTK se
 4. **Speed-up caches.** Within a trial pair, embeddings and re-rank scores are memoized by exact text,
    so a control reuses its twin's unchanged chunks. The values are the model's own outputs for identical
    inputs; the determinism check runs with caches off.
-5. **Library versions.** `requirements.txt` has no upper bounds; the run used the versions in
-   `results/config.json` (e.g. transformers 5.x, sentence-transformers 6.x), which are newer than the
-   project was written against.
+5. **Library versions.** The run used the versions recorded in each run's `config.json` (transformers
+   5.x, sentence-transformers 6.x), which are newer than the project was originally written against.
+   `requirements.txt` has since been given upper bounds covering exactly that tested set.
