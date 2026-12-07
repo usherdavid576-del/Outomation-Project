@@ -193,7 +193,7 @@ def strip_headers_footers(pages: list[Page]) -> list[Page]:
     if len(pages) >= 3:
         counts: Counter[str] = Counter()
         skeletons: Counter[str] = Counter()
-        for page, lines in zip(pages, split):
+        for page, lines in zip(pages, split, strict=True):
             edge_lines = {lines[i].strip() for i in _edge_indexes(lines) if lines[i].strip()}
             counts.update(edge_lines)
             for line in edge_lines:
@@ -203,7 +203,7 @@ def strip_headers_footers(pages: list[Page]) -> list[Page]:
         repeated_skeletons = {s for s, n in skeletons.items() if n >= threshold}
 
     cleaned = []
-    for page, lines in zip(pages, split):
+    for page, lines in zip(pages, split, strict=True):
         edges = _edge_indexes(lines)
         kept = []
         for i, line in enumerate(lines):

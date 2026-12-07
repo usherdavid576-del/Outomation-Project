@@ -109,8 +109,8 @@ def eval_answers(kb: KnowledgeBase, items: list[dict], k: int) -> list[dict]:
         _, used = build_prompt(it["question"], hits)
         start = time.perf_counter()
         final = ""
-        for final in answer_stream(kb, it["question"], top_k=k):
-            pass
+        for partial in answer_stream(kb, it["question"], top_k=k):
+            final = partial  # the last chunk streamed is the whole answer
         elapsed = time.perf_counter() - start
         body = final.split(SOURCES_SEPARATOR, 1)[0]
         abstained = _is_idk(body)

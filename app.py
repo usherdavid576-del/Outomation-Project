@@ -85,7 +85,8 @@ def respond(message, history, top_k, files, state):
         return
     kb, state = _session_kb(state)
     prior = list(history or [])
-    history = prior + [
+    history = [
+        *prior,
         {"role": "user", "content": message},
         {"role": "assistant", "content": "…"},
     ]

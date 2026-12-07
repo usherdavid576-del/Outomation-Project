@@ -5,7 +5,6 @@ Run `python tools/sync_notebook.py` to fix a failure here.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import unittest
 from pathlib import Path

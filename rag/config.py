@@ -82,7 +82,7 @@ class Config:
     max_upload_mb: int = _int("RAG_MAX_UPLOAD_MB", 50)      # per-file upload limit
 
 
-def _validate(config: "Config") -> None:
+def _validate(config: Config) -> None:
     """Fail at import with a message that names the setting, not deep inside a model call."""
     problems = []
     if config.chunk_overlap >= config.chunk_size:

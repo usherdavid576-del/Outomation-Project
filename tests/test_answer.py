@@ -60,9 +60,10 @@ class StubLLM:
 
 
 def final(stream) -> str:
+    """The last chunk a stream yields, which is the complete answer."""
     out = ""
-    for out in stream:
-        pass
+    for partial in stream:
+        out = partial
     return out
 
 
@@ -163,7 +164,7 @@ class TestPrompt(unittest.TestCase):
 
     def test_numbers_excerpts_from_one(self):
         StubLLM().install(self)
-        prompt, used = build_prompt("q", [hit(page=7), hit(page=9)])
+        prompt, _ = build_prompt("q", [hit(page=7), hit(page=9)])
         self.assertIn("[1] (pay.pdf, p. 7)", prompt)
         self.assertIn("[2] (pay.pdf, p. 9)", prompt)
 

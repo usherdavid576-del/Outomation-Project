@@ -1,11 +1,12 @@
 """Local LLM via llama.cpp: downloaded and cached through Hugging Face, chat-template aware, streaming."""
 from __future__ import annotations
 
+import contextlib
 import glob
 import logging
 import os
 import threading
-from typing import Iterator
+from collections.abc import Iterator
 
 
 def _preload_pip_cuda_libs() -> None:
@@ -26,13 +27,12 @@ def _preload_pip_cuda_libs() -> None:
     for base in list(getattr(nvidia, "__path__", [])):
         for pattern in patterns:
             for path in sorted(glob.glob(os.path.join(base, pattern))):
-                try:
+                with contextlib.suppress(OSError):
                     ctypes.CDLL(path, mode=ctypes.RTLD_GLOBAL)
-                except OSError:
-                    pass
 
 
-from .config import CONFIG
+# Imported after _preload_pip_cuda_libs is defined so the CUDA search runs before llama_cpp loads.
+from .config import CONFIG  # noqa: E402
 
 log = logging.getLogger(__name__)
 

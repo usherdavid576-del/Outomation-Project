@@ -98,7 +98,8 @@ class TestManifest(unittest.TestCase):
     def test_a_different_chunk_size_is_refused_and_named(self):
         with tempfile.TemporaryDirectory() as folder:
             kb._write_manifest(folder)
-            stored = json.loads(open(os.path.join(folder, kb.MANIFEST), encoding="utf-8").read())
+            with open(os.path.join(folder, kb.MANIFEST), encoding="utf-8") as fh:
+                stored = json.load(fh)
             stored["chunk_size"] = CONFIG.chunk_size + 100
             with open(os.path.join(folder, kb.MANIFEST), "w", encoding="utf-8") as fh:
                 json.dump(stored, fh)

@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import re
-from typing import Iterator, Optional
+from typing import Optional
+from collections.abc import Iterator
 
 from . import llm
 from .config import CONFIG

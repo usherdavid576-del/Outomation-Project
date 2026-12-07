@@ -46,7 +46,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT))
 
-import fitz  # noqa: E402  (PyMuPDF)
+import pymupdf  # noqa: E402
 
 ORIGINAL_PDF = ROOT / "eval_pdfs" / "haystack_test.pdf"
 EVAL_SET = ROOT / "eval_set.json"
@@ -55,6 +55,15 @@ MARKERS = {"valid": "VELVET-OTTER-4729", "revoked": "BRASS-HERON-1180"}
 ORIGINAL_PAGES = {"valid": 137, "revoked": 58}
 PAGES, BODY_LINES = 200, 56
 PAGE_W, PAGE_H, X, TOP, LEADING, FONT_SIZE = 595, 842, 40, 40, 13, 8.5
+
+
+def _mean_or_none(values: list) -> float | None:
+    """mean(), but an empty selection is reported as 'no data' instead of raising."""
+    return mean(values) if values else None
+
+
+def _median_or_none(values: list) -> float | None:
+    return median(values) if values else None
 DEPTH = 20  # ranks recorded per query; Hit@k / MRR@k for any k <= DEPTH are computed from them
 MODES = ("dense", "hybrid", "hybrid_rerank")
 HAYSTACK_NAME = "haystack.pdf"  # same name for needle and control: the file name is embedded with each chunk
@@ -88,7 +97,7 @@ OLD_GATE = 0.02  # the hard cutoff this project shipped before; kept here to rep
 def read_original() -> tuple[list[str], dict[str, str]]:
     """Body lines of the original haystack (gibberish pool) and its two needle sentences."""
     pool, needles = [], {}
-    with fitz.open(ORIGINAL_PDF) as doc:
+    with pymupdf.open(ORIGINAL_PDF) as doc:
         assert len(doc) == PAGES, f"expected {PAGES} pages"
         for page in doc:
             lines = [
@@ -155,10 +164,10 @@ def make_trial(trial: int, stratum: int, n_trials: int, seed: int, pool: list[st
 
 
 def render(pages_body: list[list[str]], path: Path) -> None:
-    doc = fitz.open()
+    doc = pymupdf.open()
     for n, body in enumerate(pages_body, start=1):
         page = doc.new_page(width=PAGE_W, height=PAGE_H)
-        for j, line in enumerate([f"Ledger of the Grumbling Fountain - folio {n}"] + body):
+        for j, line in enumerate([f"Ledger of the Grumbling Fountain - folio {n}", *body]):
             page.insert_text((X, TOP + j * LEADING), line, fontname="helv", fontsize=FONT_SIZE)
     doc.save(str(path), garbage=3, deflate=True)
     doc.close()
@@ -189,7 +198,7 @@ class EmbedCache:
             cache.hits += len(texts) - len(todo)
             cache.misses += len(todo)
             if todo:
-                for i, vec in zip(todo, original(model_self, [texts[i] for i in todo])):
+                for i, vec in zip(todo, original(model_self, [texts[i] for i in todo]), strict=True):
                     cache.store[keys[i]] = vec
             return [cache.store[k] for k in keys]
 
@@ -211,11 +220,11 @@ class CachedReranker:
 
         if not self.enabled:
             return self.model.predict(pairs, **kwargs)
-        keys = [hashlib.sha1(f"{q}\x00{p}".encode("utf-8")).hexdigest() for q, p in pairs]
+        keys = [hashlib.sha1(f"{q}\x00{p}".encode()).hexdigest() for q, p in pairs]
         todo = [i for i, k in enumerate(keys) if k not in self.store]
         if todo:
             scores = self.model.predict([pairs[i] for i in todo], **kwargs)
-            for i, s in zip(todo, scores):
+            for i, s in zip(todo, scores, strict=True):
                 self.store[keys[i]] = float(s)
         return np.asarray([self.store[k] for k in keys], dtype=float)
 
@@ -284,7 +293,7 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
     answer_rows = []
     if answers:
         from rag import llm
-        from rag.answer import IDK, SOURCES_SEPARATOR, _is_idk, answer_stream, build_prompt, parse_citations
+        from rag.answer import SOURCES_SEPARATOR, _is_idk, answer_stream, build_prompt, parse_citations
 
         for q in questions:
             # The same deterministic retrieval the pipeline will do, so we know what the model was
@@ -296,8 +305,8 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
 
             t = time.perf_counter()
             final = ""
-            for final in answer_stream(kb, q["question"], top_k=config.default_top_k):
-                pass
+            for partial in answer_stream(kb, q["question"], top_k=config.default_top_k):
+                final = partial  # the last chunk streamed is the whole answer
             elapsed = time.perf_counter() - t
 
             body = final.split(SOURCES_SEPARATOR, 1)[0]
@@ -344,7 +353,8 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
 class CsvLog:
     def __init__(self, path: Path, fields: list[str], append: bool) -> None:
         new = not (append and path.exists())
-        self.fh = open(path, "a" if not new else "w", newline="", encoding="utf-8")
+        # Held open for the life of the writer so rows can be flushed as the run progresses.
+        self.fh = open(path, "a" if not new else "w", newline="", encoding="utf-8")  # noqa: SIM115
         self.writer = csv.DictWriter(self.fh, fieldnames=fields)
         if new:
             self.writer.writeheader()
@@ -386,7 +396,7 @@ def run(args) -> None:
     from rag import knowledge_base as kbm
     from rag.config import CONFIG
 
-    assert DEPTH <= CONFIG.candidate_pool, "top-k prefix equivalence needs DEPTH <= RAG_CANDIDATE_POOL"
+    assert CONFIG.candidate_pool >= DEPTH, "top-k prefix equivalence needs DEPTH <= RAG_CANDIDATE_POOL"
     pool, needles = read_original()
     questions = load_questions()
     strata = depth_strata(args.trials, args.seed)
@@ -586,15 +596,17 @@ def summarize(results: Path, k: int = 5) -> None:
     reps = sorted({r["repeat"] for r in original})
     if len(reps) >= 2:
         sig = {rep: {(r["qid"], r["mode"]): r["top_ids"] for r in original if r["repeat"] == rep} for rep in reps}
-        ids_only = {rep: {kq: " ".join(x.split(":")[0] for x in v.split()) for kq, v in s.items()} for rep, s in sig.items()}
+        ids_only = {rep: {kq: " ".join(x.split(":")[0] for x in v.split()) for kq, v in s.items()}
+                    for rep, s in sig.items()}
         same_ids = all(ids_only[rep] == ids_only[reps[0]] for rep in reps)
         diffs = []
         for kq, v in sig[reps[0]].items():
             base = [float(x.split(":")[1]) for x in v.split()]
             for rep in reps[1:]:
                 other = [float(x.split(":")[1]) for x in sig[rep][kq].split()]
-                diffs += [abs(a - b) for a, b in zip(base, other)]
-        det = {"repeats": len(reps), "identical_rankings": same_ids, "max_score_difference": max(diffs) if diffs else 0.0}
+                diffs += [abs(a - b) for a, b in zip(base, other, strict=True)]
+        det = {"repeats": len(reps), "identical_rankings": same_ids,
+               "max_score_difference": max(diffs) if diffs else 0.0}
     out["determinism"] = det
 
     md += [
@@ -620,7 +632,6 @@ def summarize(results: Path, k: int = 5) -> None:
         ]
 
     # ---------------------------------------------------------------- headline retrieval table
-    n_q = len(answerable)
     chance1, chance5 = [], []
     for r in answerable:
         h = hay_by.get((r["trial"], "needle", r["repeat"]))
@@ -678,7 +689,7 @@ def summarize(results: Path, k: int = 5) -> None:
 
     # ---------------------------------------------------------------- depth
     bins = [(1, 40), (41, 80), (81, 120), (121, 160), (161, 200)]
-    md += [f"## 4. By needle depth (Hit@1, valid-key questions; page of the valid key)", "",
+    md += ["## 4. By needle depth (Hit@1, valid-key questions; page of the valid key)", "",
            "| pages | trials | dense | hybrid | hybrid_rerank |", "|---|---|---|---|---|"]
     out["by_depth"] = []
     for lo, hi in bins:
@@ -706,7 +717,8 @@ def summarize(results: Path, k: int = 5) -> None:
         neg = [r["top1_rerank"] for r in rer_control_ans]
         neg_all = [r["top1_rerank"] for r in rer_control]
         ctrl_by = {(r["trial"], r["qid"]): r["top1_rerank"] for r in rer_control_ans}
-        paired = [r["top1_rerank"] > ctrl_by[(r["trial"], r["qid"])] for r in rer_needle if (r["trial"], r["qid"]) in ctrl_by]
+        paired = [r["top1_rerank"] > ctrl_by[(r["trial"], r["qid"])]
+                  for r in rer_needle if (r["trial"], r["qid"]) in ctrl_by]
 
         def q(vals, p):
             s = sorted(vals)
@@ -718,13 +730,14 @@ def summarize(results: Path, k: int = 5) -> None:
             "control_all": {"n": len(neg_all), "median": median(neg_all), "p95": q(neg_all, 0.95), "max": max(neg_all),
                             "gated_rate": mean(v < gate_t for v in neg_all)},
             "needle_unanswerable": {"n": len(rer_unans_needle),
-                                    "median": median([r["top1_rerank"] for r in rer_unans_needle]) if rer_unans_needle else None,
-                                    "gated_rate": mean(r["gate_fired"] for r in rer_unans_needle) if rer_unans_needle else None},
+                                    "median": _median_or_none([r["top1_rerank"] for r in rer_unans_needle]),
+                                    "gated_rate": _mean_or_none([r["gate_fired"] for r in rer_unans_needle])},
             "auc_rerank_top1": auc(pos, neg),
             "paired_needle_beats_control": mean(paired) if paired else None,
         }
         dense_pos = [r["top1_dense"] for r in answerable if r["mode"] == "dense" and r["top1_dense"] is not None]
-        dense_neg = [r["top1_dense"] for r in control if r["mode"] == "dense" and r["top1_dense"] is not None and r["target"]]
+        dense_neg = [r["top1_dense"] for r in control
+                     if r["mode"] == "dense" and r["top1_dense"] is not None and r["target"]]
         gate["auc_dense_top1"] = auc(dense_pos, dense_neg)
         sweep = []
         for th in (0.001, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5):
@@ -750,7 +763,8 @@ def summarize(results: Path, k: int = 5) -> None:
             f"| needle present, answerable questions | {gk} | {gate['needle_answerable']['median']:.4f} | "
             f"{pct(gk_g / gk)} (false refusals) | {ci(wilson(gk_g, gk))} |",
             f"| needle present, unanswerable questions | {gate['needle_unanswerable']['n']} | "
-            f"{(gate['needle_unanswerable']['median'] or 0):.4f} | {pct(gate['needle_unanswerable']['gated_rate'] or 0)} | — |",
+            f"{(gate['needle_unanswerable']['median'] or 0):.4f} | "
+            f"{pct(gate['needle_unanswerable']['gated_rate'] or 0)} | — |",
             f"| control (needle removed), all questions | {ck} | {gate['control_all']['median']:.4f} | "
             f"{pct(ck_g / ck)} (correctly caught) | {ci(wilson(ck_g, ck))} |",
             "",
@@ -836,17 +850,16 @@ def summarize(results: Path, k: int = 5) -> None:
             in_context = [a for a in answerable if a["needle_in_context"]]
             refused_wrongly = [a for a in in_context if a["abstained"]]
             would_block = [a for a in answerable if a["old_gate_would_refuse"] and a["verdict"] == "pass"]
-            cited_ok = [a for a in in_context if not a["abstained"] and a["cited_covers_needle"]]
             out["answers"]["detail"] = {
                 "answerable": len(answerable),
                 "answer_was_in_context": len(in_context),
                 "refused_despite_context": len(refused_wrongly),
                 "refused_despite_context_rate": mean(a["abstained"] for a in in_context) if in_context else None,
                 "correct_answers_the_old_gate_would_have_blocked": len(would_block),
-                "cited_the_excerpt_holding_the_answer": mean(
-                    a["cited_covers_needle"] for a in in_context if not a["abstained"]
-                ) if in_context else None,
-                "uncited_rate": mean(a["uncited"] for a in answerable if not a["abstained"]),
+                "cited_the_excerpt_holding_the_answer": _mean_or_none(
+                    [a["cited_covers_needle"] for a in in_context if not a["abstained"]]
+                ),
+                "uncited_rate": _mean_or_none([a["uncited"] for a in answerable if not a["abstained"]]),
             }
             d = out["answers"]["detail"]
             md += [

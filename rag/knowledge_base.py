@@ -8,7 +8,8 @@ import re
 import threading
 from dataclasses import dataclass
 from itertools import count
-from typing import Callable, Optional
+from typing import Optional
+from collections.abc import Callable
 
 import numpy as np
 from llama_index.core import Settings, StorageContext, VectorStoreIndex, load_index_from_storage
