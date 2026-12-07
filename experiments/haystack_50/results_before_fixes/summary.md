@@ -58,7 +58,8 @@ Top-1 re-rank score (the number the "I don't know" gate checks) for the same que
 - Separation (AUC, top-1 re-rank score, needle present vs. removed, same questions): **1.000** (1.0 = perfectly separable, 0.5 = coin flip).
 - Same trial and question, needle present scored higher than its control: 100.0% of pairs.
 - If the re-ranker is disabled (`RAG_RERANKER=""`) there is no gate; the dense top-1 cosine would separate the two with AUC 0.790.
-- Highest control score: 0.6456; lowest needle-present score: 0.0003.
+- Margin, over the same population the AUC uses (answerable questions only): lowest needle-present score 0.000325 vs. highest control score 0.000216 — separated, but by a factor of 1.5 on numbers near 1e-4, which is no basis for a fixed threshold.
+- Across *all* controls the highest score is 0.645585, on "Who wrote the Ledger of the Grumbling Fountain?" — an unanswerable question, so it is outside the AUC's negative set. That tail is the only place needle-present and control scores still overlap at all.
 
 Threshold sweep (needle-present answerable questions refused vs. control questions caught):
 
@@ -100,7 +101,7 @@ Per question (median top-1 re-rank score · share of trials where the gate fires
 | hybrid | 77.8% | 88.9% | 0.806 |
 | hybrid_rerank | 77.8% | 100.0% | 0.889 |
 
-## 7. Run facts
+## 8. Run facts
 
 - Chunks per haystack: 1477 on average.
 - Indexing (embedding) time: 112 s per needle haystack, 3 s per control (99.6% of its chunks were identical to its twin's and reused).

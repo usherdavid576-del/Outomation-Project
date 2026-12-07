@@ -757,6 +757,11 @@ def summarize(results: Path, k: int = 5) -> None:
                                   "gated_rate": mean(v < gate_t for v in pos)},
             "control_all": {"n": len(neg_all), "median": median(neg_all), "p95": q(neg_all, 0.95), "max": max(neg_all),
                             "gated_rate": mean(v < gate_t for v in neg_all)},
+            # The AUC's negative set is only the controls for *answerable* questions, so the margin has
+            # to be read against this max and not against control_all's. Reporting control_all's max
+            # beside needle_answerable's min implies an overlap that the AUC says does not exist.
+            "control_answerable": {"n": len(neg), "max": max(neg)},
+            "widest_control": max(rer_control, key=lambda r: r["top1_rerank"]),
             "needle_unanswerable": {"n": len(rer_unans_needle),
                                     "median": _median_or_none([r["top1_rerank"] for r in rer_unans_needle]),
                                     "gated_rate": _mean_or_none([r["gate_fired"] for r in rer_unans_needle])},
@@ -802,8 +807,15 @@ def summarize(results: Path, k: int = 5) -> None:
             f"{pct(gate['paired_needle_beats_control'] or 0)} of pairs.",
             f"- If the re-ranker is disabled (`RAG_RERANKER=\"\"`) there is no gate; the dense top-1 cosine "
             f"would separate the two with AUC {gate['auc_dense_top1']:.3f}.",
-            f"- Highest control score: {gate['control_all']['max']:.4f}; lowest needle-present score: "
-            f"{gate['needle_answerable']['min']:.4f}.",
+            f"- Margin, over the same population the AUC uses (answerable questions only): lowest "
+            f"needle-present score {gate['needle_answerable']['min']:.6f} vs. highest control score "
+            f"{gate['control_answerable']['max']:.6f} — separated, but by a factor of "
+            f"{gate['needle_answerable']['min'] / max(gate['control_answerable']['max'], 1e-12):.1f} on "
+            f"numbers near 1e-4, which is no basis for a fixed threshold.",
+            f"- Across *all* controls the highest score is {gate['control_all']['max']:.6f}, on "
+            f"\"{gate['widest_control']['question']}\" — an unanswerable question, so it is outside the "
+            f"AUC's negative set. That tail is the only place needle-present and control scores still "
+            f"overlap at all.",
             "",
             "Threshold sweep (needle-present answerable questions refused vs. control questions caught):",
             "",

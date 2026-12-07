@@ -252,6 +252,32 @@
       "max": 0.000132,
       "gated_rate": 0
     },
+    "control_answerable": {
+      "n": 18,
+      "max": 5.1e-05
+    },
+    "widest_control": {
+      "trial": 1,
+      "variant": "control",
+      "repeat": 1,
+      "qid": 10,
+      "question": "Who wrote the Ledger of the Grumbling Fountain?",
+      "target": "",
+      "mode": "hybrid_rerank",
+      "rank_valid": null,
+      "rank_revoked": null,
+      "rank_valid_page": null,
+      "rank_revoked_page": null,
+      "score_valid": null,
+      "score_revoked": null,
+      "top1_score": 0.000132,
+      "top1_dense": 0.48293,
+      "top1_rerank": 0.000132,
+      "gate_fired": false,
+      "top1_page": 138,
+      "query_s": 0.832,
+      "top_ids": "d9ad0bd9998d8d68-1007:0.000132 d9ad0bd9998d8d68-450:0.000080 d9ad0bd9998d8d68-1205:0.000075 d9ad0bd9998d8d68-1004:0.000052 d9ad0bd9998d8d68-614:0.000048 d9ad0bd9998d8d68-368:0.000048 d9ad0bd9998d8d68-880:0.000047 d9ad0bd9998d8d68-611:0.000045 d9ad0bd9998d8d68-1414:0.000045 d9ad0bd9998d8d68-938:0.000044 d9ad0bd9998d8d68-781:0.000043 d9ad0bd9998d8d68-1107:0.000040 d9ad0bd9998d8d68-998:0.000040 d9ad0bd9998d8d68-643:0.000040 d9ad0bd9998d8d68-589:0.000040 d9ad0bd9998d8d68-1234:0.000039 d9ad0bd9998d8d68-1161:0.000039 d9ad0bd9998d8d68-782:0.000038 d9ad0bd9998d8d68-1322:0.000037 d9ad0bd9998d8d68-1269:0.000037"
+    },
     "needle_unanswerable": {
       "n": 8,
       "median": 0.017315,

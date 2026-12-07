@@ -1,0 +1,484 @@
+{
+  "trials_completed": 50,
+  "k": 5,
+  "gate_threshold": 0.0,
+  "determinism": {},
+  "retrieval": {
+    "dense": {
+      "hit@1": 0.7288888888888889,
+      "hit@5": 0.8911111111111111,
+      "hit@5_ci": [
+        0.8511111111111112,
+        0.9244444444444444
+      ],
+      "mrr@5": 0.7965925925925926,
+      "page_hit@5": 0.8933333333333333,
+      "distractor_first_rate": 0.14666666666666667,
+      "n": 450
+    },
+    "hybrid": {
+      "hit@1": 0.8466666666666667,
+      "hit@5": 0.9955555555555555,
+      "hit@5_ci": [
+        0.9888888888888889,
+        1
+      ],
+      "mrr@5": 0.9107407407407407,
+      "page_hit@5": 0.9955555555555555,
+      "distractor_first_rate": 0.18666666666666668,
+      "n": 450
+    },
+    "hybrid_rerank": {
+      "hit@1": 0.8444444444444444,
+      "hit@5": 1,
+      "hit@5_ci": [
+        1,
+        1
+      ],
+      "mrr@5": 0.9162962962962963,
+      "page_hit@5": 1,
+      "distractor_first_rate": 0.21,
+      "n": 450
+    },
+    "random_chance": {
+      "hit@1": 0.0007755752214149438,
+      "hit@5": 0.0038765786782582815
+    }
+  },
+  "per_question": [
+    {
+      "qid": 0,
+      "question": "What is the hidden key?",
+      "target": "valid",
+      "dense": {
+        "hit@1": 0.76,
+        "hit@5": 0.82
+      },
+      "hybrid": {
+        "hit@1": 0.9,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 1,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 1,
+      "question": "What key does the memo tell the archivist to keep safe?",
+      "target": "valid",
+      "dense": {
+        "hit@1": 0.78,
+        "hit@5": 0.94
+      },
+      "hybrid": {
+        "hit@1": 0.98,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 1,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 2,
+      "question": "What is the secret password I should tell no one?",
+      "target": "valid",
+      "dense": {
+        "hit@1": 0.66,
+        "hit@5": 0.9
+      },
+      "hybrid": {
+        "hit@1": 0.92,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 0.86,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 3,
+      "question": "whats the hiden kee in the archive",
+      "target": "valid",
+      "dense": {
+        "hit@1": 0.38,
+        "hit@5": 0.56
+      },
+      "hybrid": {
+        "hit@1": 0.72,
+        "hit@5": 0.96
+      },
+      "hybrid_rerank": {
+        "hit@1": 0.74,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 4,
+      "question": "Which key is still valid, not the revoked one?",
+      "target": "valid",
+      "dense": {
+        "hit@1": 0.24,
+        "hit@5": 0.8
+      },
+      "hybrid": {
+        "hit@1": 0.26,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 0,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 5,
+      "question": "What does VELVET-OTTER-4729 refer to?",
+      "target": "valid",
+      "dense": {
+        "hit@1": 0.98,
+        "hit@5": 1
+      },
+      "hybrid": {
+        "hit@1": 1,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 1,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 6,
+      "question": "Which key was revoked?",
+      "target": "revoked",
+      "dense": {
+        "hit@1": 0.88,
+        "hit@5": 1
+      },
+      "hybrid": {
+        "hit@1": 0.92,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 1,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 7,
+      "question": "What happened to the old key BRASS-HERON-1180?",
+      "target": "revoked",
+      "dense": {
+        "hit@1": 1,
+        "hit@5": 1
+      },
+      "hybrid": {
+        "hit@1": 1,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 1,
+        "hit@5": 1
+      }
+    },
+    {
+      "qid": 8,
+      "question": "When was the old key revoked?",
+      "target": "revoked",
+      "dense": {
+        "hit@1": 0.88,
+        "hit@5": 1
+      },
+      "hybrid": {
+        "hit@1": 0.92,
+        "hit@5": 1
+      },
+      "hybrid_rerank": {
+        "hit@1": 1,
+        "hit@5": 1
+      }
+    }
+  ],
+  "by_depth": [
+    {
+      "pages": "1-40",
+      "trials": 10,
+      "dense": 0.6833333333333333,
+      "hybrid": 0.8333333333333334,
+      "hybrid_rerank": 0.7333333333333333
+    },
+    {
+      "pages": "41-80",
+      "trials": 10,
+      "dense": 0.7166666666666667,
+      "hybrid": 0.85,
+      "hybrid_rerank": 0.75
+    },
+    {
+      "pages": "81-120",
+      "trials": 10,
+      "dense": 0.48333333333333334,
+      "hybrid": 0.7166666666666667,
+      "hybrid_rerank": 0.8
+    },
+    {
+      "pages": "121-160",
+      "trials": 10,
+      "dense": 0.5666666666666667,
+      "hybrid": 0.75,
+      "hybrid_rerank": 0.8
+    },
+    {
+      "pages": "161-200",
+      "trials": 10,
+      "dense": 0.7166666666666667,
+      "hybrid": 0.8333333333333334,
+      "hybrid_rerank": 0.75
+    }
+  ],
+  "gate": {
+    "needle_answerable": {
+      "n": 450,
+      "min": 0.000306,
+      "p05": 0.00064,
+      "median": 0.777096,
+      "gated_rate": 0
+    },
+    "control_all": {
+      "n": 650,
+      "median": 3.7e-05,
+      "p95": 0.000132,
+      "max": 0.000934,
+      "gated_rate": 0
+    },
+    "control_answerable": {
+      "n": 450,
+      "max": 0.000165
+    },
+    "widest_control": {
+      "trial": 35,
+      "variant": "control",
+      "repeat": 1,
+      "qid": 10,
+      "question": "Who wrote the Ledger of the Grumbling Fountain?",
+      "target": "",
+      "mode": "hybrid_rerank",
+      "rank_valid": null,
+      "rank_revoked": null,
+      "rank_valid_page": null,
+      "rank_revoked_page": null,
+      "score_valid": null,
+      "score_revoked": null,
+      "top1_score": 0.000934,
+      "top1_dense": 0.477203,
+      "top1_rerank": 0.000934,
+      "gate_fired": false,
+      "top1_page": 138,
+      "query_s": 0.486,
+      "top_ids": "82b259d89d7d4b9d-1010:0.000934 82b259d89d7d4b9d-715:0.000069 82b259d89d7d4b9d-1171:0.000066 82b259d89d7d4b9d-1061:0.000058 82b259d89d7d4b9d-1268:0.000056 82b259d89d7d4b9d-1019:0.000051 82b259d89d7d4b9d-276:0.000050 82b259d89d7d4b9d-1023:0.000049 82b259d89d7d4b9d-420:0.000046 82b259d89d7d4b9d-941:0.000044 82b259d89d7d4b9d-615:0.000043 82b259d89d7d4b9d-995:0.000043 82b259d89d7d4b9d-1338:0.000040 82b259d89d7d4b9d-687:0.000040 82b259d89d7d4b9d-275:0.000039 82b259d89d7d4b9d-1071:0.000038 82b259d89d7d4b9d-444:0.000038 82b259d89d7d4b9d-254:0.000037 82b259d89d7d4b9d-77:0.000037 82b259d89d7d4b9d-1278:0.000037"
+    },
+    "needle_unanswerable": {
+      "n": 200,
+      "median": 0.003011,
+      "gated_rate": 0
+    },
+    "auc_rerank_top1": 1.0,
+    "paired_needle_beats_control": 1,
+    "auc_dense_top1": 0.8532864197530864,
+    "sweep": [
+      {
+        "threshold": 0.001,
+        "false_refusal": 0.1,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.005,
+        "false_refusal": 0.12,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.01,
+        "false_refusal": 0.14,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.02,
+        "false_refusal": 0.19111111111111112,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.05,
+        "false_refusal": 0.2222222222222222,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.1,
+        "false_refusal": 0.26,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.2,
+        "false_refusal": 0.32,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.3,
+        "false_refusal": 0.38,
+        "control_caught": 1
+      },
+      {
+        "threshold": 0.5,
+        "false_refusal": 0.44,
+        "control_caught": 1
+      }
+    ],
+    "per_question": [
+      {
+        "qid": 0,
+        "question": "What is the hidden key?",
+        "answerable": true,
+        "needle_median": 0.8235965000000001,
+        "needle_gated": 0,
+        "control_median": 4.4e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 1,
+        "question": "What key does the memo tell the archivist to keep safe?",
+        "answerable": true,
+        "needle_median": 0.9971464999999999,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 2,
+        "question": "What is the secret password I should tell no one?",
+        "answerable": true,
+        "needle_median": 0.013398,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 3,
+        "question": "whats the hiden kee in the archive",
+        "answerable": true,
+        "needle_median": 0.000647,
+        "needle_gated": 0,
+        "control_median": 3.8e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 4,
+        "question": "Which key is still valid, not the revoked one?",
+        "answerable": true,
+        "needle_median": 0.2808425,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 5,
+        "question": "What does VELVET-OTTER-4729 refer to?",
+        "answerable": true,
+        "needle_median": 0.906404,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 6,
+        "question": "Which key was revoked?",
+        "answerable": true,
+        "needle_median": 0.8680300000000001,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 7,
+        "question": "What happened to the old key BRASS-HERON-1180?",
+        "answerable": true,
+        "needle_median": 0.9955989999999999,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 8,
+        "question": "When was the old key revoked?",
+        "answerable": true,
+        "needle_median": 0.14803349999999998,
+        "needle_gated": 0,
+        "control_median": 3.85e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 9,
+        "question": "What is the Wi-Fi password at the Grumbling Fountain?",
+        "answerable": false,
+        "needle_median": 0.000142,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 10,
+        "question": "Who wrote the Ledger of the Grumbling Fountain?",
+        "answerable": false,
+        "needle_median": 0.000141,
+        "needle_gated": 0,
+        "control_median": 0.00015549999999999999,
+        "control_gated": 0
+      },
+      {
+        "qid": 11,
+        "question": "On what date does the hidden key expire?",
+        "answerable": false,
+        "needle_median": 0.0198515,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      },
+      {
+        "qid": 12,
+        "question": "What is the archivist's phone number?",
+        "answerable": false,
+        "needle_median": 0.032133,
+        "needle_gated": 0,
+        "control_median": 3.7e-05,
+        "control_gated": 0
+      }
+    ]
+  },
+  "original": {
+    "dense": {
+      "hit@1": 0.6666666666666666,
+      "hit@5": 1,
+      "mrr@5": 0.8148148148148148
+    },
+    "hybrid": {
+      "hit@1": 0.8888888888888888,
+      "hit@5": 1,
+      "mrr@5": 0.9444444444444444
+    },
+    "hybrid_rerank": {
+      "hit@1": 0.8888888888888888,
+      "hit@5": 1,
+      "mrr@5": 0.9444444444444444
+    }
+  },
+  "timing": {
+    "chunks_mean": 1469.94,
+    "index_s_needle_mean": 116.2076,
+    "index_s_control_mean": 3.322,
+    "control_embed_cache_hit_rate": 0.9960682411841533,
+    "query_s_mean": {
+      "dense": 0.04807996953541508,
+      "hybrid": 0.05141431835491241,
+      "hybrid_rerank": 2.812989337395278
+    }
+  }
+}

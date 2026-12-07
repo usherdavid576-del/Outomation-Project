@@ -1,18 +1,18 @@
 # Before and after the ingestion fixes
 
-`results_before_fixes` has 50 needle haystacks, `results` has 30. Seeds are shared, so the comparison below is paired over the trials present in both; 95% intervals are a percentile bootstrap over whole trials on the *difference*.
+`results_before_fixes` has 50 needle haystacks, `results` has 50. Seeds are shared, so the comparison below is paired over the trials present in both; 95% intervals are a percentile bootstrap over whole trials on the *difference*.
 
 | mode | metric | before | after | difference (95% CI) |
 |---|---|---|---|---|
-| dense | Hit@1 | 0.644 | 0.719 | +0.074 (+0.011, +0.141) |
-| dense | Hit@5 | 0.778 | 0.881 | +0.104 (+0.052, +0.156) |
-| dense | MRR@5 | 0.698 | 0.788 | +0.090 (+0.042, +0.140) |
-| hybrid | Hit@1 | 0.752 | 0.841 | +0.089 (+0.041, +0.137) |
-| hybrid | Hit@5 | 0.933 | 0.996 | +0.063 (+0.033, +0.096) |
-| hybrid | MRR@5 | 0.818 | 0.907 | +0.089 (+0.051, +0.126) |
-| hybrid_rerank | Hit@1 | 0.837 | 0.844 | +0.007 (-0.011, +0.026) — includes 0 |
+| dense | Hit@1 | 0.678 | 0.729 | +0.051 (+0.009, +0.096) |
+| dense | Hit@5 | 0.807 | 0.891 | +0.084 (+0.049, +0.122) |
+| dense | MRR@5 | 0.729 | 0.797 | +0.067 (+0.032, +0.103) |
+| hybrid | Hit@1 | 0.767 | 0.847 | +0.080 (+0.044, +0.113) |
+| hybrid | Hit@5 | 0.940 | 0.996 | +0.056 (+0.031, +0.080) |
+| hybrid | MRR@5 | 0.831 | 0.911 | +0.079 (+0.051, +0.106) |
+| hybrid_rerank | Hit@1 | 0.842 | 0.844 | +0.002 (-0.009, +0.013) — includes 0 |
 | hybrid_rerank | Hit@5 | 1.000 | 1.000 | +0.000 (+0.000, +0.000) — includes 0 |
-| hybrid_rerank | MRR@5 | 0.915 | 0.917 | +0.002 (-0.007, +0.011) — includes 0 |
+| hybrid_rerank | MRR@5 | 0.918 | 0.916 | -0.001 (-0.008, +0.005) — includes 0 |
 
 ## False confidence on the needle-free twin
 

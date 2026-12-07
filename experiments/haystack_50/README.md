@@ -36,6 +36,45 @@ This folder holds three runs:
 
 Full tables: [`results_before_fixes/summary.md`](results_before_fixes/summary.md).
 
+## Findings: retrieval after the fixes (2026-12-07: the same 50 seeds re-run, 3 h 7 min)
+
+The seeds are shared, so trial *i* is built from the same shuffled lines with the needles on the same
+pages in both runs. Only the ingestion code differs, which makes this a paired comparison on identical
+inputs; the intervals below are a percentile bootstrap over whole trials on the per-trial *difference*.
+Full tables: [`before_after.md`](before_after.md), [`results/summary.md`](results/summary.md).
+
+1. **The shipped path was already at its ceiling, so it did not move.** `hybrid_rerank` finds the needle
+   in the top 5 in 100% of pairs before and after. Paired differences: Hit@1 +0.002 (95% CI −0.009 to
+   +0.013), MRR@5 −0.001 (−0.008 to +0.005) — both intervals contain zero. **The fixes did not improve
+   the default pipeline's ranking, and claiming otherwise would be unsupported.**
+2. **What did improve is retrieval without the re-ranker.** Dense Hit@5 +0.084 (+0.049 to +0.122), dense
+   MRR@5 +0.067 (+0.032 to +0.103); hybrid Hit@1 +0.080 (+0.044 to +0.113), hybrid Hit@5 +0.056 (+0.031
+   to +0.080), hybrid MRR@5 +0.079 (+0.051 to +0.106). All six intervals exclude zero. This matters only
+   to someone running with `RAG_RERANKER=""`, where the cross-encoder is not there to paper over a worse
+   candidate ordering.
+3. **The header fix removed the one score that was confidently wrong.** *"Who wrote the Ledger of the
+   Grumbling Fountain?"* is unanswerable — the document names no author — yet on the needle-free control
+   it used to score up to **0.646** (median 0.377), because every chunk began with the running header
+   "Ledger of the Grumbling Fountain – folio N". After stripping headers its worst control score is
+   **0.0009** (median 0.0002). A gate at any threshold would have let the old version through; it now
+   fails closed.
+4. **There is still no defensible fixed threshold, and the fixes did not create one.** Over the
+   population the separation AUC actually uses (answerable questions, needle present vs. the same
+   question with the needle removed), the margin is 0.000306 against 0.000165 — perfect separation
+   (AUC 1.000) but a factor of 1.9 on numbers near 1e-4. The sweep on the post-fix run still costs
+   10.0% false refusals at a 0.001 cutoff and 19.1% at 0.02, while every cutoff catches 100% of
+   controls. This is why `RAG_MIN_RERANK_SCORE` ships at 0.
+5. **The negation distractor is completely unchanged.** For *"Which key is still valid, not the revoked
+   one?"* the re-ranker put the revoked key first in 50 of 50 trials (Hit@1 0.0%), exactly as before.
+   Hit@5 is 100%, so the right chunk does reach the LLM; whether the model then picks the right key is
+   a generation question, not a retrieval one.
+6. **The apparent depth effect reproduced, which is not evidence that it is real.** Dense Hit@1 dips to
+   48.3% for needles on pages 81–120 against 68–72% elsewhere, the same shape as the first run. Because
+   both runs use the same seeds, the needle positions and surrounding text are *identical* — a
+   trial-specific quirk reproduces exactly as faithfully as a genuine effect would. Nothing in vector
+   search depends on page position, so this remains most likely noise, and the re-run adds no
+   independent information either way.
+
 ## Findings: the answers (65 generations, Mistral-7B-Instruct-v0.2 Q4_K_M on CPU, 2 h 15 min)
 
 Full tables: [`results_answers/summary.md`](results_answers/summary.md). Every question reached the

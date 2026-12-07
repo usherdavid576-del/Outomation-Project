@@ -54,7 +54,8 @@ Top-1 re-rank score (the number the "I don't know" gate checks) for the same que
 - Separation (AUC, top-1 re-rank score, needle present vs. removed, same questions): **1.000** (1.0 = perfectly separable, 0.5 = coin flip).
 - Same trial and question, needle present scored higher than its control: 100.0% of pairs.
 - If the re-ranker is disabled (`RAG_RERANKER=""`) there is no gate; the dense top-1 cosine would separate the two with AUC 0.906.
-- Highest control score: 0.0001; lowest needle-present score: 0.0008.
+- Margin, over the same population the AUC uses (answerable questions only): lowest needle-present score 0.000771 vs. highest control score 0.000051 — separated, but by a factor of 15.1 on numbers near 1e-4, which is no basis for a fixed threshold.
+- Across *all* controls the highest score is 0.000132, on "Who wrote the Ledger of the Grumbling Fountain?" — an unanswerable question, so it is outside the AUC's negative set. That tail is the only place needle-present and control scores still overlap at all.
 
 Threshold sweep (needle-present answerable questions refused vs. control questions caught):
 
