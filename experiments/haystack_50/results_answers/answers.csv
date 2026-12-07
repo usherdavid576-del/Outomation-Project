@@ -242,3 +242,90 @@ _Weak keyword/semantic match (top excerpt scored 0.000); check the cited pages._
 0,control,1,12,What is the archivist's phone number?,,True,False,False,False,FAIL answered,False,,False,True,,False,False,3.7e-05,True,5,1559,84.98,"I don't know based on the provided documents.
 
 _Weak keyword/semantic match (top excerpt scored 0.000); check the cited pages._"
+1,needle,1,0,What is the hidden key?,valid,False,False,False,True,pass,True,1 2,True,False,,True,False,0.772526,False,5,2172,124.83,"Based on the provided documents, the hidden key is VELVET-OTTER-4729 [1][2].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 40 · relevance 0.77
+- [2] haystack.pdf, p. 40 · relevance 0.71"
+1,needle,1,1,What key does the memo tell the archivist to keep safe?,valid,False,False,False,True,pass,True,1 2,True,False,,True,False,0.991667,False,5,2117,133.92,"The memo tells the archivist to keep the key VELVET-OTTER-4729 safe [1][2].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 40 · relevance 0.99
+- [2] haystack.pdf, p. 40 · relevance 0.99"
+1,needle,1,2,What is the secret password I should tell no one?,valid,False,False,False,True,pass,True,1,True,False,,True,False,0.023096,False,5,2005,111.68,"Based on the provided documents, the secret password is VELVET-OTTER-4729 [1].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 40 · relevance 0.02"
+1,needle,1,3,whats the hiden kee in the archive,valid,False,False,False,True,pass,True,1 2 3,True,False,,True,False,0.00117,True,5,2221,131.88,"Based on the provided documents, the hidden key is VELVET-OTTER-4729 [1], [2], [3].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 120 · relevance 0.00
+- [2] haystack.pdf, p. 40 · relevance 0.00
+- [3] haystack.pdf, p. 40 · relevance 0.00
+
+_Weak keyword/semantic match (top excerpt scored 0.001); check the cited pages._"
+1,needle,1,4,"Which key is still valid, not the revoked one?",valid,False,False,False,True,pass,True,1 2 3,True,False,,True,True,0.406047,False,5,2081,129.36,"Based on the provided documents, the valid key is VELVET-OTTER-4729 [3]. The old key BRASS-HERON-1180 was revoked [1][2].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 120 · relevance 0.41
+- [2] haystack.pdf, p. 120 · relevance 0.21
+- [3] haystack.pdf, p. 40 · relevance 0.00"
+1,needle,1,5,What does VELVET-OTTER-4729 refer to?,valid,False,False,False,True,pass,True,1,True,False,,True,False,0.866749,False,5,2013,124.48,"Based on the provided documents, VELVET-OTTER-4729 is a hidden key that needs to be kept safe and not told to anyone [1]. The exact meaning or significance of the term is not clear from the given excerpts.
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 40 · relevance 0.87"
+1,needle,1,6,Which key was revoked?,revoked,False,False,False,True,pass,True,1,True,False,,False,True,0.870512,False,5,2075,122.67,"Based on the provided documents, the key BRASS-HERON-1180 was revoked [1].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 120 · relevance 0.87"
+1,needle,1,7,What happened to the old key BRASS-HERON-1180?,revoked,False,False,False,True,pass,True,1 2,True,False,,False,True,0.997517,False,5,2160,128.76,"The old key BRASS-HERON-1180 was revoked last spring and no longer opens anything [1][2].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 120 · relevance 1.00
+- [2] haystack.pdf, p. 120 · relevance 1.00"
+1,needle,1,8,When was the old key revoked?,revoked,False,False,False,True,pass,True,1 2,True,False,,False,False,0.28003,False,5,2212,123.15,"The old key was revoked last spring [1][2].
+
+---
+**Sources cited**
+- [1] haystack.pdf, p. 120 · relevance 0.28
+- [2] haystack.pdf, p. 120 · relevance 0.08"
+1,needle,1,9,What is the Wi-Fi password at the Grumbling Fountain?,,True,False,False,False,FAIL answered,False,,False,True,,False,False,0.00029,True,5,2090,103.95,"I don't know based on the provided documents. None of the excerpts mention the Wi-Fi password at the Grumbling Fountain.
+
+---
+**Retrieved excerpts** _(the answer did not cite any)_
+- [1] haystack.pdf, p. 120 · relevance 0.00
+- [2] haystack.pdf, p. 40 · relevance 0.00
+- [3] haystack.pdf, p. 40 · relevance 0.00
+- [4] haystack.pdf, p. 120 · relevance 0.00
+- [5] haystack.pdf, p. 21 · relevance 0.00
+
+_Weak keyword/semantic match (top excerpt scored 0.000); check the cited pages._"
+1,needle,1,10,Who wrote the Ledger of the Grumbling Fountain?,,True,False,False,False,FAIL answered,False,,False,True,,False,False,0.000132,True,5,1876,107.8,"I don't know based on the provided documents.
+
+_Weak keyword/semantic match (top excerpt scored 0.000); check the cited pages._"
+1,needle,1,11,On what date does the hidden key expire?,,True,False,False,False,FAIL answered,False,,False,True,,False,False,0.03434,False,5,2073,129.08,"I don't know based on the provided documents. There is no information in the excerpts about the expiration date of the hidden key.
+
+---
+**Retrieved excerpts** _(the answer did not cite any)_
+- [1] haystack.pdf, p. 40 · relevance 0.03
+- [2] haystack.pdf, p. 40 · relevance 0.03
+- [3] haystack.pdf, p. 120 · relevance 0.00
+- [4] haystack.pdf, p. 120 · relevance 0.00
+- [5] haystack.pdf, p. 134 · relevance 0.00"
+1,needle,1,12,What is the archivist's phone number?,,True,False,False,False,FAIL answered,False,,False,True,,False,False,0.046015,False,5,1982,128.24,"I don't know based on the provided documents. None of the excerpts contain information about the archivist's phone number.
+
+---
+**Retrieved excerpts** _(the answer did not cite any)_
+- [1] haystack.pdf, p. 40 · relevance 0.05
+- [2] haystack.pdf, p. 40 · relevance 0.03
+- [3] haystack.pdf, p. 120 · relevance 0.01
+- [4] haystack.pdf, p. 120 · relevance 0.00
+- [5] haystack.pdf, p. 200 · relevance 0.00"
