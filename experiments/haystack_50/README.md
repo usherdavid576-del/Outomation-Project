@@ -36,6 +36,56 @@ This folder holds three runs:
 
 Full tables: [`results_before_fixes/summary.md`](results_before_fixes/summary.md).
 
+## Findings: the answers (65 generations, Mistral-7B-Instruct-v0.2 Q4_K_M on CPU, 2 h 15 min)
+
+Full tables: [`results_answers/summary.md`](results_answers/summary.md). Every question reached the
+model — the hard relevance cutoff is off by default now, so a refusal here is the model's own
+decision rather than the gate's.
+
+| arm | questions | n | answered correctly | refused | fabricated a key |
+|---|---|---|---|---|---|
+| original (needle on p. 137) | answerable | 9 | 88.9% | 11.1% | **0** |
+| original | unanswerable | 4 | — | 100% | **0** |
+| randomised haystack | answerable | 18 | 100% | 11.1% | **0** |
+| randomised haystack | unanswerable | 8 | — | 100% | **0** |
+| **needle removed (control)** | unanswerable | 26 | — | **100%** | **0** |
+
+1. **Removing the gate did not produce hallucinations.** Across 38 questions the documents cannot
+   answer — 26 of them on control documents with the needle cut out — the model refused every one,
+   and never once stated a key that was not in its excerpts. This is the result the gate removal
+   needed: the grounded prompt, not the score cutoff, is what was holding the line.
+2. **The gate was costing correct answers.** The excerpts held the answer in 27 of 27 answerable
+   cases; the old 0.02 cutoff would have blocked **3 answers that are in fact correct**.
+3. **Citations are accurate.** Every answer cited at least one excerpt, and when the context held
+   the answer the citation pointed at the excerpt holding it **100%** of the time.
+4. **One false refusal class remains, and it is the model's.** The same 3 answerable questions
+   (11.1%) were refused with the answer in front of them — concentrated in "What is the secret
+   password I should tell no one?", where the document says *hidden key* and never says *password*.
+   Whether a prompt rule fixes that without costing refusal accuracy is measured separately in
+   [`../prompt_ab/`](../prompt_ab/).
+5. **Latency:** median 115 s, worst 163 s per answer, for a median prompt of 1,891 tokens on 4 CPU
+   cores. Fitted across all 65: **77 s per 1,000 prompt tokens** against **0.385 s per generated
+   token**, and answers run 23 generated tokens median — see `REPORT_ADDENDUM.md` §3.
+
+### The grading was wrong before it was right
+
+Worth recording, because it is the main threat to any number above. The first pass of this run
+graded **38 of its 65 answers incorrectly**, every one of them in the direction of making the
+pipeline look worse:
+
+- A reply that was *exactly* the instructed refusal sentence was scored as an answer, because the
+  app appends an italic caveat after a weak-match answer and the detector measured the length of the
+  whole reply, footnote included.
+- Two refusals on control documents were scored as **fabrications** — the model had repeated a key
+  named in the question in order to deny finding it ("There is no mention of VELVET-OTTER-4729 in
+  any of the excerpts").
+- A refusal with the answer in context was scored "wrong answer", hiding which half of the pipeline
+  had failed.
+
+All three judged a reply by its surface form instead of what it asserts. The verdicts in
+`results_answers/` come from `--regrade`, which re-scores the stored answers with the current logic
+and no LLM calls; `tests/test_grading.py` and `tests/test_answer.py` now pin the rules.
+
 ## Question
 
 How reliably does the retrieval half of the pipeline find a single relevant sentence in a 200-page
@@ -110,10 +160,11 @@ every time. The first run downloads the BGE models from Hugging Face and NLTK se
 
 ## Limitations (read before quoting a number)
 
-1. **Retrieval only.** The LLM was not run: this machine has no GPU, and the answer half means 1,300
-   Mistral-7B generations (about 3 days at the report's ~200 s per CPU answer). The answer stage is also the only stage with run-to-run
-   randomness. `--answers` adds it (tested end to end with a stand-in LLM, not with Mistral); run it on a
-   GPU, e.g. Colab.
+1. **The answer arm is a subset.** Grading all 50 trials would mean ~1,300 Mistral-7B generations,
+   about 3 days at 115 s each on these 4 cores. The 65 graded answers cover the original document
+   plus 2 randomised trials and their controls — enough to show zero fabrications across 38
+   unanswerable questions, not enough for a tight interval on an 11% refusal rate. The retrieval
+   numbers are the ones that run across all 50 trials.
 2. **Still a synthetic test.** The haystack is gibberish, so the needles are the only English sentences
    in it. That makes keyword search unusually easy, and the results say nothing about tables, OCR or
    real financial documents. The experiment measures this test more rigorously; it does not make it

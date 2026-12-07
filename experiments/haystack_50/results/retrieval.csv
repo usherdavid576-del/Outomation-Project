@@ -1,0 +1,1 @@
+trial,variant,repeat,qid,question,target,mode,rank_valid,rank_revoked,rank_valid_page,rank_revoked_page,score_valid,score_revoked,top1_score,top1_dense,top1_rerank,gate_fired,top1_page,query_s,top_ids

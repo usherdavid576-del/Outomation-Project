@@ -851,9 +851,13 @@ def summarize(results: Path, k: int = 5) -> None:
         answerable = [a for a in ans if not a["expected_abstain"]]
         unanswerable = [a for a in ans if a["expected_abstain"]]
         md += [
-            f"## 8. LLM answers ({len(ans)} generations, Mistral-7B-Instruct-v0.2 Q4_K_M on CPU)", "",
+            f"## 7. LLM answers ({len(ans)} generations, Mistral-7B-Instruct-v0.2 Q4_K_M on CPU)", "",
             "Every question reached the model: the hard relevance cutoff is off by default now, so a "
             "refusal here is the model's own decision, not the gate's.", "",
+            "A reply can appear in both middle columns: the model sometimes opens with the refusal "
+            "sentence and then answers anyway (\"I don't know based on the provided documents. "
+            "However, excerpt 2 states…\"). Grading counts the content, so that is a correct answer "
+            "that also reads as a refusal.", "",
             "| haystack | questions | n | answered correctly | refused | fabricated a key |",
             "|---|---|---|---|---|---|",
         ]
@@ -943,7 +947,7 @@ def summarize(results: Path, k: int = 5) -> None:
         }
         out["timing"] = timing
         md += [
-            "## 7. Run facts",
+            "## 8. Run facts",
             "",
             f"- Chunks per haystack: {timing['chunks_mean']:.0f} on average.",
             f"- Indexing (embedding) time: {timing['index_s_needle_mean']:.0f} s per needle haystack"
