@@ -29,6 +29,8 @@ rag_index/
 .gradio/
 flagged/
 .cache/
+.ruff_cache/
+.pytest_cache/
 
 # OS / editor
 .DS_Store
