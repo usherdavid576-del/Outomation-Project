@@ -153,6 +153,21 @@ ranking signal, not a calibrated probability that an answer exists, so it is now
 caveat rather than used as a veto, and the grounded prompt decides whether it can answer. Set
 `RAG_MIN_RERANK_SCORE` above 0 to put the veto back.
 
+The same number works as a caveat precisely because it fails as a veto. Over those 450 answerable
+questions the top re-rank score is sharply bimodal — median **0.777**, 90th percentile **0.996** —
+with a minority stranded near zero:
+
+| top re-rank score | share of answerable questions |
+|---|---|
+| below 0.02 (`RAG_LOW_CONFIDENCE_SCORE`) | 18.9% |
+| below 0.005 | 12.7% |
+| below 0.001 | 10.2% |
+
+So `RAG_LOW_CONFIDENCE_SCORE=0.02` marks about one answer in five, not all of them: the same fifth
+the old gate used to refuse outright. What it does **not** do is detect an unanswerable question —
+two of the four unanswerable questions in `eval_set.json` score *above* 0.02 on a document that
+cannot answer them. It flags a weak retrieval, nothing more, and should be read that way.
+
 ## What changed from the original notebook
 
 | # | Issue | Fix |
