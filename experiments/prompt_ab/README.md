@@ -1,7 +1,9 @@
 # Prompt A/B: can a wording rule remove the last false refusals?
 
 **Result: no. The rule did not fix the question it was written for, and it broke three that worked.
-It is not applied to `rag/answer.py`.**
+It is not applied to `rag/answer.py`.** A second run isolated the cause: the damage came from the rule
+*quoting the refusal sentence*, not from its permissive meaning. The version without the quote is
+harmless and equally useless — the target question still declines.
 
 ## Why this was worth running
 
@@ -51,24 +53,43 @@ Neither prompt fabricated anything, and both refused all four unanswerable quest
   gross pay of $X"* is a partial answer, and a detector that called that a refusal would repeat the
   grading bug this experiment exists to avoid. The shipped prompt emitted the instructed sentence
   verbatim every time it declined, so nothing shipped is affected.
-- **Three changed answers is only just above this harness's own noise floor.** Temperature is 0.1 and
-  this is one pass per cell, so `run.py`'s docstring says to treat one or two differing answers as
-  noise. Three is above that line but not far above it. Run 2 re-runs `shipped` as a within-run
-  control, which is what actually constrains the floor.
+- **Three changed answers sits only just above this harness's stated noise floor — so run 2 measured
+  the floor.** Temperature is 0.1 and this is one pass per cell, so `run.py`'s docstring says to treat
+  one or two differing answers as noise. Run 2 re-ran `shipped` 50 minutes later in a separate
+  process and got the identical verdict on all 13 questions, so run-to-run variance here is zero and
+  the three lost answers are a real effect.
 
-## Run 2 — isolating the cause (in progress)
+## Run 2 — isolating the cause (26 answers, 52 min)
 
 `wording_rule` puts the refusal sentence `"{idk}"` into the prompt **a second time**. The intent was
-to license answering; the plausible mechanism for the regression is the opposite — restating the
-refusal template raised its salience. That is a hypothesis, not a finding, so it is being measured
-rather than written down: `no_idk_echo` carries the same permissive semantics with the refusal
-sentence *not* restated (`decline only when no excerpt covers it at all`).
+to license answering; the hypothesis was that restating the refusal template instead raised its
+salience. `no_idk_echo` carries the same permissive semantics with the refusal sentence *not*
+restated (`decline only when no excerpt covers it at all`), and `shipped` is re-run in the same
+process as a within-run control.
 
-    python experiments/prompt_ab/run.py --prompts shipped,no_idk_echo --out results_no_echo
+| arm | permissive rule? | refusal sentence restated? | answerable correct | declined | unanswerable refused | fabricated |
+|---|---|---|---|---|---|---|
+| `shipped` | no | — | **8 / 9** | 1 | 4 / 4 | 0 |
+| `no_idk_echo` | yes | **no** | **8 / 9** | 1 | 4 / 4 | 0 |
+| `wording_rule` (run 1) | yes | **yes** | 5 / 9 | 4 | 4 / 4 | 0 |
 
-- If refusals fall back to the shipped level, repeating the refusal string caused the regression.
-- If they stay high, the permissive wording itself did.
-- Either way the shipped prompt is unchanged; this decides what the write-up may claim about *why*.
+**The echo is the cause.** `no_idk_echo` is indistinguishable from `shipped` — identical verdicts on
+all 13 questions — so the permissive wording on its own changes nothing in either direction. Adding
+the same instruction *with* the refusal sentence quoted inside it costs three correct answers.
+
+**And the noise floor is now measured, not assumed.** `shipped` reproduced exactly across two
+independent runs 50 minutes apart: 8/9 correct, q2 the only decline, the same verdict on every
+question. Run-to-run variance over these 13 questions was zero, so the three answers `wording_rule`
+lost were a real effect and not the one-or-two-answer noise this harness warns about.
+
+### What this is worth, and what it is not
+
+The usable finding is narrow and about prompt engineering, not about this pipeline: **in this setup a
+rule that quotes the refusal template raises refusal frequency, whatever the rule intends.** Anyone
+editing `ANSWER_PROMPT` should state a permissive rule without repeating the `"{idk}"` sentence.
+
+It does not rescue the wording rule. `no_idk_echo` is the version that does no harm, and it also does
+no good: q2 still declines under it. Nothing here ships.
 
 ## Limitations
 

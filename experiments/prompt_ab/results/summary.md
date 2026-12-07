@@ -1,6 +1,6 @@
 # Prompt A/B: does a wording rule remove the remaining false refusals?
 
-26 answers. `shipped` is the prompt in `rag/answer.py`; `wording_rule` adds one line telling the model that the excerpts may word things differently.
+26 answers over 2 prompt arm(s): `shipped` — the prompt in `rag/answer.py`, unchanged; `wording_rule` — adds the permissive line, which restates the refusal sentence a second time.
 
 | prompt | answerable correct | answerable refused | unanswerable refused | fabricated |
 |---|---|---|---|---|

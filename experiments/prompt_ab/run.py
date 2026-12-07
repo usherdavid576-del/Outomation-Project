@@ -52,6 +52,14 @@ EXTRA_RULE_NO_ECHO = ('- The excerpts may word things differently from the quest
                       'it at all.\n')
 MARKERS = {"valid": "VELVET-OTTER-4729", "revoked": "BRASS-HERON-1180"}
 
+# One line each, for the summary's header. A run may include any subset of the arms, so the tables are
+# built from the arms actually present rather than from a hardcoded pair.
+ARM_NOTES = {
+    "shipped": "the prompt in `rag/answer.py`, unchanged",
+    "wording_rule": "adds the permissive line, which restates the refusal sentence a second time",
+    "no_idk_echo": "the same permissive line with the refusal sentence not restated",
+}
+
 
 def variant_prompt(base: str, rule: str = EXTRA_RULE) -> str:
     """The shipped prompt with an extra rule inserted after the 'do not contain the answer' rule."""
@@ -156,13 +164,15 @@ def summarize(out_dir: Path) -> None:
     if not rows:
         raise SystemExit("results.csv is empty")
 
+    # shipped first when it is present, so the control reads as the baseline it is
+    arms = sorted({r["prompt"] for r in rows}, key=lambda n: (n != "shipped", n))
+    described = "; ".join(f"`{n}` — {ARM_NOTES.get(n, 'see run.py')}" for n in arms)
     lines = ["# Prompt A/B: does a wording rule remove the remaining false refusals?", "",
-             f"{len(rows)} answers. `shipped` is the prompt in `rag/answer.py`; `wording_rule` adds one line "
-             "telling the model that the excerpts may word things differently.", "",
+             f"{len(rows)} answers over {len(arms)} prompt arm(s): {described}.", "",
              "| prompt | answerable correct | answerable refused | unanswerable refused | fabricated |",
              "|---|---|---|---|---|"]
     table = {}
-    for name in sorted({r["prompt"] for r in rows}):
+    for name in arms:
         sel = [r for r in rows if r["prompt"] == name]
         able = [r for r in sel if r["expected_abstain"] == "False"]
         unable = [r for r in sel if r["expected_abstain"] == "True"]
@@ -181,15 +191,13 @@ def summarize(out_dir: Path) -> None:
                      f"{entry['unanswerable_refused']}/{entry['unanswerable_n']} | {entry['fabricated']} |")
 
     lines += ["", "## Per question", "",
-              "| qid | question | answerable | shipped | wording_rule |", "|---|---|---|---|---|"]
+              "| qid | question | answerable | " + " | ".join(arms) + " |",
+              "|---|---|---|" + "---|" * len(arms)]
     for qid in sorted({int(r["qid"]) for r in rows}):
         sel = [r for r in rows if int(r["qid"]) == qid]
-        cells = []
-        for name in ("shipped", "wording_rule"):
-            verdicts = [r["verdict"] for r in sel if r["prompt"] == name]
-            cells.append(", ".join(sorted(set(verdicts))) or "—")
+        cells = [", ".join(sorted({r["verdict"] for r in sel if r["prompt"] == name})) or "—" for name in arms]
         lines.append(f"| {qid} | {sel[0]['question']} | {'no' if sel[0]['expected_abstain'] == 'True' else 'yes'} "
-                     f"| {cells[0]} | {cells[1]} |")
+                     f"| " + " | ".join(cells) + " |")
 
     fabs = [r for r in rows if r["fabricated"]]
     if fabs:

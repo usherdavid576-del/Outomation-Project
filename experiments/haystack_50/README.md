@@ -23,7 +23,10 @@ This folder holds three runs:
    threshold is fitted to this gibberish test; check it on real documents first.
 4. **The control is well separated, but only by ranking, not by any safe fixed number.** For the same
    question, the score with the needle present beat the needle-removed score in 100% of pairs (AUC
-   1.000), yet the gap can be tiny (lowest needle-present score 0.00033 vs. highest control 0.00022).
+   1.000), yet the gap can be tiny: over the population that AUC uses — answerable questions only —
+   the lowest needle-present score is 0.000325 against a highest control of 0.000216, a factor of
+   1.5 on numbers near 1e-4. Read that figure only against that population; the widest control score
+   across *all* questions is 0.646, and it belongs to the unanswerable question in finding 5.
 5. **A question about the running header is never caught.** *"Who wrote the Ledger of the Grumbling
    Fountain?"* scores ~0.35 with or without a needle, because every chunk starts with the unstripped
    header "Ledger of the Grumbling Fountain – folio N". It always reaches the LLM.

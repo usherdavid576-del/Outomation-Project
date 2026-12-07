@@ -147,11 +147,17 @@ answer **18.9% of questions whose answer was sitting in the context it had just 
 concentrated in the phrasings that matter most, a misspelled query (refused every time) and one
 natural rewording (refused 68% of the time).
 
-No fixed threshold separated the two groups: the lowest needle-present score (0.00033) was below
-the highest needle-free one (0.00022) by less than a factor of two. A cross-encoder score is a
-ranking signal, not a calibrated probability that an answer exists, so it is now reported as a
-caveat rather than used as a veto, and the grounded prompt decides whether it can answer. Set
-`RAG_MIN_RERANK_SCORE` above 0 to put the veto back.
+A threshold *does* separate those two groups, and that still does not make it usable. Among
+answerable questions the lowest needle-present score (0.000325) sits above the highest needle-free
+one (0.000216) — perfect separation, by a factor of 1.5 on numbers near 1e-4, fitted to one synthetic
+test. The comparison is also the wrong one. A question the document genuinely cannot answer — *"Who
+wrote the Ledger of the Grumbling Fountain?"*, which names no author anywhere — scored **0.646** on
+a needle-free document, three orders of magnitude *above* questions whose answer was sitting in the
+retrieved context. Any cutoff tuned to catch a missing answer would have waved that one through and
+refused the real ones. A cross-encoder score is a ranking signal within one query, not a calibrated
+probability that an answer exists, so it is now reported as a caveat rather than used as a veto, and
+the grounded prompt decides whether it can answer. Set `RAG_MIN_RERANK_SCORE` above 0 to put the
+veto back.
 
 The same number works as a caveat precisely because it fails as a veto. Over those 450 answerable
 questions the top re-rank score is sharply bimodal — median **0.777**, 90th percentile **0.996** —
@@ -164,9 +170,27 @@ with a minority stranded near zero:
 | below 0.001 | 10.2% |
 
 So `RAG_LOW_CONFIDENCE_SCORE=0.02` marks about one answer in five, not all of them: the same fifth
-the old gate used to refuse outright. What it does **not** do is detect an unanswerable question —
-two of the four unanswerable questions in `eval_set.json` score *above* 0.02 on a document that
-cannot answer them. It flags a weak retrieval, nothing more, and should be read that way.
+the old gate used to refuse outright. What it does **not** do is detect an unanswerable question.
+Measured over the 50 post-fix trials, **31% of unanswerable question instances (62 of 200) score
+above 0.02** on documents that cannot answer them — *"What is the archivist's phone number?"* in 37
+of 50 trials and *"On what date does the hidden key expire?"* in 25 of 50. The caveat flags a weak
+retrieval, nothing more, and should be read that way.
+
+### Why "I don't know" has not been eliminated, only the false ones
+
+The gate change removes refusals that happened *before* the model saw the excerpts. One kind remains:
+the right excerpt is retrieved and ranked first, and the model still declines because the question's
+words are not the document's. On the 13-question eval set the shipped prompt answers 8 of 9
+answerable questions and declines one — *"What is the secret password I should tell no one?"*, where
+the document says *hidden key* and never *password*.
+
+That is reported as a model limitation rather than patched, because the patch was tested and failed.
+Adding a prompt rule telling the model that wording may differ made things **worse**: 5 of 9 correct
+instead of 8, losing *"What is the hidden key?"* with the needle at rank 1. A follow-up run isolated
+the cause — the damage came from the rule *quoting the refusal sentence*, which raised that
+sentence's salience; the same rule without the quote is harmless and equally ineffective. Details and
+both runs: [`experiments/prompt_ab/`](experiments/prompt_ab/). **If you edit `ANSWER_PROMPT`, do not
+restate the "I don't know" sentence inside another rule.**
 
 ## What changed from the original notebook
 
