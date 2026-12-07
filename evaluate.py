@@ -100,7 +100,7 @@ def eval_retrieval(kb: KnowledgeBase, items: list[dict], k: int) -> dict:
 
 def eval_answers(kb: KnowledgeBase, items: list[dict], k: int) -> list[dict]:
     """Grade the answers, and check that the citations point at pages that were labelled relevant."""
-    from rag.answer import SOURCES_SEPARATOR, _is_idk, answer_stream, build_prompt, parse_citations
+    from rag.answer import answer_body, answer_stream, build_prompt, is_refusal, parse_citations
 
     rows = []
     print(f"=== Answers: {len(items)} questions (hybrid_rerank, k={k}) ===")
@@ -112,14 +112,19 @@ def eval_answers(kb: KnowledgeBase, items: list[dict], k: int) -> list[dict]:
         for partial in answer_stream(kb, it["question"], top_k=k):
             final = partial  # the last chunk streamed is the whole answer
         elapsed = time.perf_counter() - start
-        body = final.split(SOURCES_SEPARATOR, 1)[0]
-        abstained = _is_idk(body)
+        body = answer_body(final)
+        abstained = is_refusal(final)
         expected = it.get("answer_contains") or []
+        missing = [e for e in expected if _norm(e) not in _norm(body)]
         cited = parse_citations(body, len(used))
         # A citation is faithful when the excerpt it points at is one the eval set calls relevant.
         faithful = (None if it.get("unanswerable") or not cited
                     else all(is_relevant(used[i - 1].meta, it) for i in cited))
-        if it.get("unanswerable"):
+        # Content decides first. An answer that contains what it should is correct however it is
+        # worded, and only then does it matter whether the reply reads as a refusal.
+        if expected and not missing:
+            verdict = "FAIL (answered an unanswerable question)" if it.get("unanswerable") else "pass"
+        elif it.get("unanswerable"):
             verdict = "pass" if abstained else "FAIL (answered an unanswerable question)"
         elif not expected:
             verdict = "abstained" if abstained else "ungraded (add answer_contains)"
@@ -127,8 +132,7 @@ def eval_answers(kb: KnowledgeBase, items: list[dict], k: int) -> list[dict]:
             retrieved = any(is_relevant(h.meta, it) for h in used)
             verdict = "FAIL (refused, answer was retrieved)" if retrieved else "FAIL (refused, nothing retrieved)"
         else:
-            missing = [e for e in expected if _norm(e) not in _norm(body)]
-            verdict = "pass" if not missing else f"FAIL (missing {missing})"
+            verdict = f"FAIL (missing {missing})"
         rows.append({"question": it["question"], "answer": final, "verdict": verdict,
                      "cited": cited, "citations_on_labelled_pages": faithful,
                      "seconds": round(elapsed, 1)})

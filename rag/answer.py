@@ -66,15 +66,36 @@ def source_label(meta: dict) -> str:
     return meta.get("display_name") or meta.get("source_file") or "?"
 
 
-def _is_idk(text: str) -> bool:
-    """True only when the reply *is* a refusal, not when it mentions one.
+# The refusal sentence as the model actually emits it: sometimes verbatim, sometimes with a curly
+# apostrophe, sometimes punctuated per word ("I. don't. know. based. on. the. provided. documents.").
+# Built from IDK itself so the two cannot drift apart.
+_IDK_PREFIX = re.compile(r"\W*" + r"\W*".join(re.findall(r"[A-Za-z]+", IDK)), re.I)
 
-    A substring test used to treat "The key is X. The expiry date: I don't know ..." as a refusal and
-    drop its sources.
+
+def answer_body(text: str) -> str:
+    """The model's own words: without the sources block or the italic notes this module appends.
+
+    Anything that grades or inspects an answer must start here. The notes ("_Weak keyword/semantic
+    match…_", "_Searched for: …_") are our output, not the model's, and a grader that sees them
+    mistakes a refusal for an answer purely because of how much text we stapled on after it.
     """
-    body = re.sub(r"\s+", " ", text).strip().strip('"*_ ').rstrip(".").strip().lower()
-    target = IDK.lower().rstrip(".")
-    return bool(body) and (body == target or (body.startswith(target) and len(body) <= len(target) + 60))
+    body = text.split(SOURCES_SEPARATOR, 1)[0]
+    paragraphs = body.split("\n\n")
+    while len(paragraphs) > 1 and paragraphs[-1].strip().startswith("_"):
+        paragraphs.pop()
+    return "\n\n".join(paragraphs).strip()
+
+
+def is_refusal(text: str) -> bool:
+    """True when the reply declines to answer, rather than merely mentioning that it might.
+
+    A refusal is the sentence the prompt asks for, at the start of the reply. What follows it is
+    either nothing or the model restating the gap ("There is no information about the archivist's
+    phone number in any of the excerpts"), so the sentence's position is what matters, not the
+    length of what trails it. Callers that need to tell a bare refusal from "I don't know X, but
+    excerpt 2 says Y" should check for citations as well.
+    """
+    return bool(_IDK_PREFIX.match(answer_body(text)))
 
 
 # ---------------------------------------------------------------- follow-up questions
@@ -204,7 +225,9 @@ def answer_stream(
         yield answer
 
     answer = answer.strip() or IDK
-    if _is_idk(answer):
+    # A bare refusal has no sources worth listing. One that cites excerpts anyway still gets the
+    # list, so the user can check what it was looking at.
+    if is_refusal(answer) and not parse_citations(answer, len(used)):
         yield answer + note
     else:
         yield answer + SOURCES_SEPARATOR + format_sources(used, answer) + note

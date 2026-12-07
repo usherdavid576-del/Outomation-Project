@@ -98,6 +98,7 @@ For every haystack × question × retrieval mode (`dense`, `hybrid`, `hybrid_rer
 ```bash
 pip install -r requirements.txt          # llama-cpp-python is only needed with --answers
 python experiments/haystack_50/run_experiment.py                # ~3 h on a 4-core CPU, minutes on a GPU
+python experiments/haystack_50/run_experiment.py --regrade       # re-grade stored answers, no LLM calls
 python experiments/haystack_50/run_experiment.py --trials 3     # pilot
 python experiments/haystack_50/run_experiment.py --resume       # continue after an interruption
 python experiments/haystack_50/run_experiment.py --summarize    # rebuild the tables from the CSVs

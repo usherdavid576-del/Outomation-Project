@@ -14,8 +14,9 @@ from llama_index.core.schema import TextNode
 
 from rag import answer as answer_module
 from rag import llm
-from rag.answer import (IDK, SOURCES_SEPARATOR, answer_stream, build_prompt, format_sources,
-                        needs_condensing, page_label, parse_citations, source_label)
+from rag.answer import (IDK, SOURCES_SEPARATOR, answer_body, answer_stream, build_prompt,
+                        format_sources, is_refusal, needs_condensing, page_label,
+                        parse_citations, source_label)
 from rag.config import CONFIG
 from rag.knowledge_base import Hit
 
@@ -104,12 +105,38 @@ class TestRefusalDetection(unittest.TestCase):
     def test_recognises_a_refusal(self):
         for text in [IDK, IDK.lower(), f'  "{IDK}"  ', IDK.rstrip("."), f"{IDK} The excerpts cover rates."]:
             with self.subTest(text=text):
-                self.assertTrue(answer_module._is_idk(text))
+                self.assertTrue(is_refusal(text))
+
+    def test_recognises_the_refusals_the_model_actually_produced(self):
+        # Every one of these was graded "answered an unanswerable question" by the old detector.
+        for text in [
+            # our own italic note, appended after the refusal, pushed it past a length cut-off
+            f"{IDK}\n\n_Weak keyword/semantic match (top excerpt scored 0.000); check the cited pages._",
+            # a refusal that restates the gap
+            f"{IDK} There is no information about the archivist's phone number in any of the excerpts.",
+            # the model punctuating every word, with citations stapled on
+            "I. don't. know. based. on. the. provided. documents. [1] [2] [3]",
+            # a curly apostrophe
+            "I don\u2019t know based on the provided documents.",
+        ]:
+            with self.subTest(text=text[:50]):
+                self.assertTrue(is_refusal(text))
 
     def test_does_not_treat_a_partial_answer_as_a_refusal(self):
         text = ("The key is VELVET-OTTER-4729 [1]. As for the expiry date, "
                 "I don't know based on the provided documents.")
-        self.assertFalse(answer_module._is_idk(text))
+        self.assertFalse(is_refusal(text))
+
+    def test_the_body_excludes_what_the_app_appended(self):
+        full = (f"{IDK}\n\n_Weak keyword/semantic match (top excerpt scored 0.013); check the cited "
+                f"pages._\n\n_Searched for: what is the key_")
+        self.assertEqual(answer_body(full), IDK)
+        self.assertEqual(answer_body(f"The key is X [1].{SOURCES_SEPARATOR}**Sources cited**\n- [1] a.pdf"),
+                         "The key is X [1].")
+
+    def test_an_italic_sentence_from_the_model_is_not_mistaken_for_a_note(self):
+        # Only trailing paragraphs are dropped, so a single-paragraph answer survives intact.
+        self.assertEqual(answer_body("_The key is X [1]._"), "_The key is X [1]._")
 
     def test_a_partial_answer_keeps_its_sources(self):
         stub = StubLLM("The key is VELVET-OTTER-4729 [1]. As for the date, "

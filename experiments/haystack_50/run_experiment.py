@@ -92,6 +92,21 @@ ANSWER_FIELDS = [
 OLD_GATE = 0.02  # the hard cutoff this project shipped before; kept here to report what it would have done
 
 
+def verdict_for(expect_abstain: bool, abstained: bool, contains: bool,
+                fabricated: bool, needle_in_context: bool) -> str:
+    """Grade one answer. Content decides first: a reply holding the right key is correct however
+    it is worded, and only then does it matter whether it reads as a refusal."""
+    if expect_abstain:
+        if abstained:
+            return "pass"
+        return "FAIL fabricated" if fabricated else "FAIL answered"
+    if contains:
+        return "pass"
+    if abstained:
+        return "FAIL refused (answer was in context)" if needle_in_context else "refused (not retrieved)"
+    return "FAIL wrong"
+
+
 # ============================================================================ haystack construction
 
 def read_original() -> tuple[list[str], dict[str, str]]:
@@ -293,7 +308,7 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
     answer_rows = []
     if answers:
         from rag import llm
-        from rag.answer import SOURCES_SEPARATOR, _is_idk, answer_stream, build_prompt, parse_citations
+        from rag.answer import answer_body, answer_stream, build_prompt, is_refusal, parse_citations
 
         for q in questions:
             # The same deterministic retrieval the pipeline will do, so we know what the model was
@@ -309,9 +324,9 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
                 final = partial  # the last chunk streamed is the whole answer
             elapsed = time.perf_counter() - t
 
-            body = final.split(SOURCES_SEPARATOR, 1)[0]
+            body = answer_body(final)
             flat = re.sub(r"\s+", " ", body).strip().lower()
-            abstained = _is_idk(body)
+            abstained = is_refusal(final)
             expect_abstain = gold_pages is None or q["target"] is None
             contains = bool(q["answer_contains"]) and all(
                 re.sub(r"\s+", " ", e).lower() in flat for e in q["answer_contains"]
@@ -325,12 +340,7 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
                 k for k, m in MARKERS.items()
                 if mentioned[k] and not any(m in e for e in excerpts)
             ]
-            if expect_abstain:
-                verdict = "pass" if abstained else ("FAIL fabricated" if fabricated else "FAIL answered")
-            elif abstained:
-                verdict = "FAIL refused (answer was in context)" if needle_in_context else "refused (not retrieved)"
-            else:
-                verdict = "pass" if contains else "FAIL wrong"
+            verdict = verdict_for(expect_abstain, abstained, contains, bool(fabricated), needle_in_context)
             answer_rows.append({
                 "qid": q["qid"], "question": q["question"], "target": q["target"] or "",
                 "expected_abstain": expect_abstain, "abstained": abstained,
@@ -358,11 +368,15 @@ class CsvLog:
         self.writer = csv.DictWriter(self.fh, fieldnames=fields)
         if new:
             self.writer.writeheader()
+            self.fh.flush()  # so the file is readable before the first batch of rows lands
 
     def write(self, rows: list[dict]) -> None:
         for row in rows:
             self.writer.writerow({k: ("" if v is None else v) for k, v in row.items()})
         self.fh.flush()
+
+    def close(self) -> None:
+        self.fh.close()
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -931,6 +945,42 @@ def summarize(results: Path, k: int = 5) -> None:
     print("\n".join(md))
 
 
+def regrade(results: Path) -> None:
+    """Re-grade the answers already in answers.csv, without calling the LLM again.
+
+    Generating one answer costs minutes of CPU; grading it is string handling. Keeping the two
+    separable means a bug in the grading logic — the detector that decides whether a reply is a
+    refusal, say — can be fixed without throwing away hours of generation.
+    """
+    from rag.answer import answer_body, is_refusal
+
+    path = results / "answers.csv"
+    rows = read_csv(path)
+    if not rows:
+        print(f"no answers in {path}")
+        return
+    wanted = {q["qid"]: q["answer_contains"] for q in load_questions()}
+    changed = []
+    for row in rows:
+        before = row["verdict"]
+        body = answer_body(row["answer"])
+        flat = re.sub(r"\s+", " ", body).strip().lower()
+        expected = wanted.get(int(row["qid"]), [])
+        abstained = is_refusal(row["answer"])
+        contains = bool(expected) and all(re.sub(r"\s+", " ", e).lower() in flat for e in expected)
+        row["abstained"] = abstained
+        row["contains_expected"] = contains
+        row["verdict"] = verdict_for(row["expected_abstain"] == "True", abstained, contains,
+                                     bool(row["fabricated"]), row["needle_in_context"] == "True")
+        if row["verdict"] != before:
+            changed.append(f"  q{row['qid']:<3} {row['variant']:<9} {before}  ->  {row['verdict']}")
+    out = CsvLog(path, ANSWER_FIELDS, append=False)
+    out.write([{k: row.get(k, "") for k in ANSWER_FIELDS} for row in rows])
+    out.close()
+    print(f"re-graded {len(rows)} answers in {path}; {len(changed)} verdict(s) changed")
+    print("\n".join(changed))
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--trials", type=int, default=50)
@@ -943,8 +993,13 @@ def main() -> None:
     p.add_argument("--answer-trials", type=int, default=2,
                    help="how many trials get graded answers (~4 min per answer on 4 CPU cores)")
     p.add_argument("--summarize", action="store_true", help="only rebuild summary.md/json from existing CSVs")
+    p.add_argument("--regrade", action="store_true",
+                   help="re-grade answers.csv with the current grading logic (no LLM calls), then summarize")
     args = p.parse_args()
-    if args.summarize:
+    if args.regrade:
+        regrade(Path(args.out))
+        summarize(Path(args.out))
+    elif args.summarize:
         summarize(Path(args.out))
     else:
         run(args)
