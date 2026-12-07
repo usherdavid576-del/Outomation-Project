@@ -5,7 +5,7 @@ only in retrieved excerpts, with page-level citations.
 
 ```
 PDF ─► text layer / Tesseract OCR (300 dpi) ─► cleaning ─► 400-token chunks (cross-page)
-    ─► BGE embeddings + BM25 ─► rank fusion ─► BGE cross-encoder re-rank ─► relevance gate
+    ─► BGE embeddings + BM25 ─► rank fusion ─► BGE cross-encoder re-rank (score reported)
     ─► Mistral-7B (llama.cpp, chat template, streaming) ─► answer + cited sources
 ```
 
@@ -22,6 +22,9 @@ The original Colab notebook export is kept in `legacy/full_rag_ui_colab.py`.
 | `rag/knowledge_base.py` | Chunking, vector + BM25 indexes, hybrid retrieval, re-ranking, persistence |
 | `rag/llm.py` | llama.cpp model loading (via Hugging Face cache) and streaming chat |
 | `rag/answer.py` | Follow-up rewriting, context budgeting, prompt, citation parsing |
+| `tests/` | Unit tests (83); `python -m unittest discover -s tests` |
+| `tools/sync_notebook.py` | Rewrites the notebook's embedded copy of each module from disk |
+| `experiments/haystack_50/` | Needle-in-a-haystack retrieval experiment and its results |
 
 ## Setup
 
@@ -51,8 +54,8 @@ A public link is only created when a username and password are set.
 ### GitHub Codespaces (CPU only)
 
 **Code → Codespaces → Create codespace on main.** The dev container asks for a 4-core / 16 GB machine
-(the default 8 GB one is too small) and installs Tesseract, CPU-only PyTorch and the requirements
-automatically. When setup finishes:
+(the default 8 GB one is too small) and installs Tesseract, CPU-only PyTorch and the requirements,
+pre-downloads the NLTK sentence data the chunker needs, and runs the test suite. When setup finishes:
 
 ```bash
 python app.py        # port 7860 opens in the browser via Codespaces port forwarding
@@ -88,11 +91,34 @@ Common settings (full list in `rag/config.py`):
 | `RAG_GPU_LAYERS` | -1 | -1 = all layers on GPU |
 | `RAG_THREADS` | 0 | 0 = llama.cpp picks based on cores |
 | `RAG_RERANKER` | `BAAI/bge-reranker-base` | `""` disables re-ranking (faster, lower quality) |
-| `RAG_MIN_RERANK_SCORE` | 0.02 | below this the app answers "I don't know" without calling the LLM |
+| `RAG_MIN_RERANK_SCORE` | 0 | above 0, refuse without calling the LLM when the top excerpt scores below it. 0 = never (see [Why the gate is off](#why-the-relevance-gate-is-off-by-default)) |
+| `RAG_LOW_CONFIDENCE_SCORE` | 0.02 | below this the answer still runs, with a "weak match, check the cited pages" caveat |
 | `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP` | 400 / 60 | tokens; keep chunk size under BGE's 512 limit |
 | `RAG_OCR_DPI` | 300 | OCR render resolution |
+| `RAG_OCR_MIN_CHARS` | 50 | OCR a page whose text layer is shorter than this |
+| `RAG_OCR_IMAGE_COVERAGE` / `RAG_OCR_IMAGE_MAX_CHARS` | 0.5 / 500 | also OCR a page that is mostly image and has little text (a scan with a stamped caption) |
+| `RAG_MAX_PAGES` | 1000 | refuse a longer PDF rather than tie the machine up |
+| `RAG_MAX_UPLOAD_MB` | 50 | per-file upload limit |
 | `RAG_PERSIST_DIR` | *(unset)* | set to share one on-disk index across restarts (single-user only) |
 | `RAG_SHARE`, `RAG_USERNAME`, `RAG_PASSWORD` | off | public link requires auth |
+
+## Tests
+
+```bash
+python -m unittest discover -s tests        # 83 tests, no GPU and no LLM needed
+```
+
+They cover PDF cleaning (headers, footers, hyphenation, OCR fallback — the OCR tests skip
+themselves when the Tesseract binary is missing), citation parsing, the refusal path, prompt
+budgeting, chunk metadata and the persisted-index manifest. `rag/llm.py` imports `llama_cpp`
+lazily, so the suite and `evaluate.py` run without a llama.cpp build.
+
+One test compares `Full_RAG_UI_v2.ipynb`'s embedded copy of each module against the file on disk
+and fails when they drift. After editing anything under `rag/`, run:
+
+```bash
+python tools/sync_notebook.py               # or --check to report drift without fixing it
+```
 
 ## Evaluation
 
@@ -111,6 +137,60 @@ python evaluate.py --pdfs ./eval_pdfs --eval eval_set.json --k 5 --answers  # + 
 `dense` reproduces the original pipeline's retrieval, so the table shows directly what hybrid search
 and re-ranking add. Note the numbers are not comparable with the old report's Recall@5 = 1.000 / MRR = 0.667:
 the old check counted any chunk containing a keyword; this one requires the right file and page.
+
+### Why the relevance gate is off by default
+
+`experiments/haystack_50/` plants a known fact at a random depth in a randomly assembled haystack,
+50 times, with 50 needle-free control documents for comparison. Retrieval found the planted fact in
+the top 5 every time. The old hard cutoff (`RAG_MIN_RERANK_SCORE=0.02`) nevertheless refused to
+answer **18.9% of questions whose answer was sitting in the context it had just retrieved** —
+concentrated in the phrasings that matter most, a misspelled query (refused every time) and one
+natural rewording (refused 68% of the time).
+
+A threshold *does* separate those two groups, and that still does not make it usable. Among
+answerable questions the lowest needle-present score (0.000325) sits above the highest needle-free
+one (0.000216) — perfect separation, by a factor of 1.5 on numbers near 1e-4, fitted to one synthetic
+test. The comparison is also the wrong one. A question the document genuinely cannot answer — *"Who
+wrote the Ledger of the Grumbling Fountain?"*, which names no author anywhere — scored **0.646** on
+a needle-free document, three orders of magnitude *above* questions whose answer was sitting in the
+retrieved context. Any cutoff tuned to catch a missing answer would have waved that one through and
+refused the real ones. A cross-encoder score is a ranking signal within one query, not a calibrated
+probability that an answer exists, so it is now reported as a caveat rather than used as a veto, and
+the grounded prompt decides whether it can answer. Set `RAG_MIN_RERANK_SCORE` above 0 to put the
+veto back.
+
+The same number works as a caveat precisely because it fails as a veto. Over those 450 answerable
+questions the top re-rank score is sharply bimodal — median **0.777**, 90th percentile **0.996** —
+with a minority stranded near zero:
+
+| top re-rank score | share of answerable questions |
+|---|---|
+| below 0.02 (`RAG_LOW_CONFIDENCE_SCORE`) | 18.9% |
+| below 0.005 | 12.7% |
+| below 0.001 | 10.2% |
+
+So `RAG_LOW_CONFIDENCE_SCORE=0.02` marks about one answer in five, not all of them: the same fifth
+the old gate used to refuse outright. What it does **not** do is detect an unanswerable question.
+Measured over the 50 post-fix trials, **31% of unanswerable question instances (62 of 200) score
+above 0.02** on documents that cannot answer them — *"What is the archivist's phone number?"* in 37
+of 50 trials and *"On what date does the hidden key expire?"* in 25 of 50. The caveat flags a weak
+retrieval, nothing more, and should be read that way.
+
+### Why "I don't know" has not been eliminated, only the false ones
+
+The gate change removes refusals that happened *before* the model saw the excerpts. One kind remains:
+the right excerpt is retrieved and ranked first, and the model still declines because the question's
+words are not the document's. On the 13-question eval set the shipped prompt answers 8 of 9
+answerable questions and declines one — *"What is the secret password I should tell no one?"*, where
+the document says *hidden key* and never *password*.
+
+That is reported as a model limitation rather than patched, because the patch was tested and failed.
+Adding a prompt rule telling the model that wording may differ made things **worse**: 5 of 9 correct
+instead of 8, losing *"What is the hidden key?"* with the needle at rank 1. A follow-up run isolated
+the cause — the damage came from the rule *quoting the refusal sentence*, which raised that
+sentence's salience; the same rule without the quote is harmless and equally ineffective. Details and
+both runs: [`experiments/prompt_ab/`](experiments/prompt_ab/). **If you edit `ANSWER_PROMPT`, do not
+restate the "I don't know" sentence inside another rule.**
 
 ## What changed from the original notebook
 
@@ -131,13 +211,13 @@ the old check counted any chunk containing a keyword; this one requires the righ
 | 13 | 512 *characters* per chunk | 400 *tokens* (BGE tokenizer) |
 | 14 | No text cleaning | Hyphenation, whitespace, running headers/footers, page numbers |
 | 15 | Vector-only retrieval | BM25 + vector with rank fusion, cross-encoder re-ranking |
-| 16 | "Confidence" = mean similarity | Removed; top re-rank score gates "I don't know" |
+| 16 | "Confidence" = mean similarity | Removed; the top re-rank score is reported as a caveat (measured: as a veto it refused answers it had retrieved) |
 | 17 | All chunks listed as sources | Only chunks the answer cites |
 | 18 | 0-based pages; duplicate `page_in_doc` | 1-based; page ranges |
 | 19 | No follow-up questions | Follow-ups rewritten into standalone questions |
 | 20 | Keyword-based Recall@5 on 6 questions | Page-labelled Hit@k/MRR@k per mode + answer grading |
 | 21 | Metrics block never ran in the normal flow | Separate `evaluate.py` |
-| — | Unused `json` / `GLOBAL_CHUNK_METADATA`; unclosed PDFs; no error handling; hard-coded `doc_type`; deprecated chat tuples | Removed / `with fitz.open`; per-file errors reported; file filter instead of `doc_type`; `type="messages"` |
+| — | Unused `json` / `GLOBAL_CHUNK_METADATA`; unclosed PDFs; no error handling; hard-coded `doc_type`; deprecated chat tuples | Removed / `with pymupdf.open`; per-file errors reported; file filter instead of `doc_type`; `type="messages"` |
 | — | Chunk ids/counters were embedded with the text | Only the file name is embedded with the text |
 
 Still open from the report's next steps: a document-type router and multi-document summarization.

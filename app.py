@@ -48,9 +48,9 @@ def process_pdfs(files, state, progress=gr.Progress()):
             parsed.append(parse_pdf(path))
         except IngestError as exc:
             problems.append(f"- **{name}** skipped: {exc}")
-        except Exception as exc:  # never let one bad file sink the whole batch
+        except Exception:  # never let one bad file sink the whole batch
             log.exception("Failed to ingest %s", name)
-            problems.append(f"- **{name}** skipped: unexpected error ({exc})")
+            problems.append(f"- **{name}** skipped: it could not be read (see the server log)")
 
     progress(0.95, desc="Embedding and indexing")
     added, chunks, duplicates = kb.add(parsed)
@@ -71,13 +71,22 @@ def process_pdfs(files, state, progress=gr.Progress()):
     return "\n\n".join(lines), state, gr.update(choices=kb.source_files())
 
 
+def forget_documents(state):
+    """Drop this session's documents. A browser session's index otherwise lives until the app stops."""
+    if SHARED_KB is not None:
+        return ("ℹ️ This server uses one shared index (RAG_PERSIST_DIR); it is not cleared from here.",
+                state, gr.update(), gr.update())
+    return "🧹 Documents removed. Upload PDFs to start again.", None, gr.update(choices=[], value=[]), None
+
+
 def respond(message, history, top_k, files, state):
     if not message or not message.strip():
         yield history, "", state
         return
     kb, state = _session_kb(state)
     prior = list(history or [])
-    history = prior + [
+    history = [
+        *prior,
         {"role": "user", "content": message},
         {"role": "assistant", "content": "…"},
     ]
@@ -86,9 +95,12 @@ def respond(message, history, top_k, files, state):
         for partial in answer_stream(kb, message, prior, int(top_k), files or None):
             history[-1] = {"role": "assistant", "content": partial}
             yield history, "", state
-    except Exception as exc:
+    except Exception:
+        # The reason goes to the log, not to the browser: it can carry file paths and model internals.
         log.exception("Answer failed")
-        history[-1] = {"role": "assistant", "content": f"⚠️ Something went wrong: {exc}"}
+        history[-1] = {"role": "assistant",
+                       "content": "⚠️ Something went wrong answering that. The details are in the "
+                                  "server log; try again, or ask a shorter question."}
         yield history, "", state
 
 
@@ -115,6 +127,7 @@ def build_ui() -> gr.Blocks:
             with gr.Column(scale=1):
                 pdfs = gr.File(label="\U0001f4c4 Upload PDF(s)", file_types=[".pdf"], file_count="multiple")
                 process = gr.Button("\U0001f504 Process & Index")
+                forget = gr.Button("\U0001f9f9 Remove my documents")
                 status = gr.Markdown("Status: _waiting for upload_")
                 file_filter = gr.Dropdown(
                     choices=SHARED_KB.source_files() if SHARED_KB else [],
@@ -125,6 +138,7 @@ def build_ui() -> gr.Blocks:
                 )
 
         process.click(process_pdfs, [pdfs, state], [status, state, file_filter])
+        forget.click(forget_documents, [state], [status, state, file_filter, pdfs])
         chat_inputs = [question, chatbot, top_k, file_filter, state]
         chat_outputs = [chatbot, question, state]
         send.click(respond, chat_inputs, chat_outputs)
@@ -148,7 +162,9 @@ def main() -> None:
     llm.get_llm()  # load up front so the first question isn't the slow one
 
     build_ui().queue().launch(
-        server_name=CONFIG.host, server_port=CONFIG.port, share=share, auth=auth
+        server_name=CONFIG.host, server_port=CONFIG.port, share=share, auth=auth,
+        # One 300-dpi scan of a few hundred pages can tie the machine up for an hour; cap the input.
+        max_file_size=f"{CONFIG.max_upload_mb}mb",
     )
 
 

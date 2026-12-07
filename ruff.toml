@@ -1,0 +1,22 @@
+# Lint settings for this project. `ruff check .` should stay clean.
+line-length = 120
+target-version = "py310"
+# The original notebook export is kept verbatim as a record of what was changed, `!pip` lines and
+# all, and the notebooks carry generated copies of the modules (see tools/sync_notebook.py).
+extend-exclude = ["legacy", "*.ipynb"]
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF"]
+ignore = [
+    # The prose in prompts, comments and markdown uses real typographic characters (–, ·, ’).
+    "RUF001", "RUF002", "RUF003",
+    # gr.Progress() as a default argument is Gradio's documented idiom.
+    "B008",
+    # Optional[X] reads more clearly than X | None in the config and metadata signatures here.
+    "UP045",
+]
+
+[lint.per-file-ignores]
+# The condensing prompt is one long sentence of prose; wrapping it in the source would change
+# the text the model receives.
+"rag/answer.py" = ["E501"]

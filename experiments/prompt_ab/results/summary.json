@@ -1,0 +1,20 @@
+{
+  "shipped": {
+    "answers": 13,
+    "answerable_correct": 8,
+    "answerable_n": 9,
+    "answerable_refused": 1,
+    "unanswerable_refused": 4,
+    "unanswerable_n": 4,
+    "fabricated": 0
+  },
+  "wording_rule": {
+    "answers": 13,
+    "answerable_correct": 5,
+    "answerable_n": 9,
+    "answerable_refused": 3,
+    "unanswerable_refused": 4,
+    "unanswerable_n": 4,
+    "fabricated": 0
+  }
+}

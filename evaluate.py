@@ -17,6 +17,7 @@ import json
 import logging
 import re
 import sys
+import time
 from pathlib import Path
 from statistics import mean
 
@@ -98,30 +99,58 @@ def eval_retrieval(kb: KnowledgeBase, items: list[dict], k: int) -> dict:
 
 
 def eval_answers(kb: KnowledgeBase, items: list[dict], k: int) -> list[dict]:
-    from rag.answer import IDK, SOURCES_SEPARATOR, answer_stream
+    """Grade the answers, and check that the citations point at pages that were labelled relevant."""
+    from rag.answer import answer_body, answer_stream, build_prompt, is_refusal, parse_citations
 
     rows = []
     print(f"=== Answers: {len(items)} questions (hybrid_rerank, k={k}) ===")
     for it in items:
+        hits = kb.retrieve(it["question"], k)
+        _, used = build_prompt(it["question"], hits)
+        start = time.perf_counter()
         final = ""
-        for final in answer_stream(kb, it["question"], top_k=k):
-            pass
-        body = final.split(SOURCES_SEPARATOR, 1)[0]
-        abstained = _norm(IDK).rstrip(".") in _norm(body)
+        for partial in answer_stream(kb, it["question"], top_k=k):
+            final = partial  # the last chunk streamed is the whole answer
+        elapsed = time.perf_counter() - start
+        body = answer_body(final)
+        abstained = is_refusal(final)
         expected = it.get("answer_contains") or []
-        if it.get("unanswerable"):
+        missing = [e for e in expected if _norm(e) not in _norm(body)]
+        cited = parse_citations(body, len(used))
+        # A citation is faithful when the excerpt it points at is one the eval set calls relevant.
+        faithful = (None if it.get("unanswerable") or not cited
+                    else all(is_relevant(used[i - 1].meta, it) for i in cited))
+        # Content decides first. An answer that contains what it should is correct however it is
+        # worded, and only then does it matter whether the reply reads as a refusal.
+        if expected and not missing:
+            verdict = "FAIL (answered an unanswerable question)" if it.get("unanswerable") else "pass"
+        elif it.get("unanswerable"):
             verdict = "pass" if abstained else "FAIL (answered an unanswerable question)"
         elif not expected:
             verdict = "abstained" if abstained else "ungraded (add answer_contains)"
+        elif abstained:
+            retrieved = any(is_relevant(h.meta, it) for h in used)
+            verdict = "FAIL (refused, answer was retrieved)" if retrieved else "FAIL (refused, nothing retrieved)"
         else:
-            missing = [e for e in expected if _norm(e) not in _norm(body)]
-            verdict = "pass" if not missing and not abstained else f"FAIL (missing {missing})"
-        rows.append({"question": it["question"], "answer": final, "verdict": verdict})
-        print(f"- {verdict:<10} {it['question'][:80]}")
+            verdict = f"FAIL (missing {missing})"
+        rows.append({"question": it["question"], "answer": final, "verdict": verdict,
+                     "cited": cited, "citations_on_labelled_pages": faithful,
+                     "seconds": round(elapsed, 1)})
+        flag = "" if faithful is not False else "  [cited an unlabelled page]"
+        print(f"- {verdict:<38} {elapsed:5.0f}s  {it['question'][:60]}{flag}")
 
     graded = [r for r in rows if r["verdict"] == "pass" or r["verdict"].startswith("FAIL")]
     if graded:
         print(f"\nAnswer accuracy: {mean(r['verdict'] == 'pass' for r in graded):.3f} over {len(graded)} graded")
+        refused = [r for r in graded if "refused" in r["verdict"]]
+        if refused:
+            print(f"Refused {len(refused)} answerable question(s); "
+                  f"{sum('was retrieved' in r['verdict'] for r in refused)} of them had the answer in context.")
+        checked = [r for r in rows if r["citations_on_labelled_pages"] is not None]
+        if checked:
+            print(f"Citations landing on labelled pages: "
+                  f"{mean(r['citations_on_labelled_pages'] for r in checked):.3f} over {len(checked)} answers")
+        print(f"Median answer time: {sorted(r['seconds'] for r in graded)[len(graded) // 2]:.0f} s")
     return rows
 
 
