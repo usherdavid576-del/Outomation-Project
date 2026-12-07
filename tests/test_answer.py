@@ -27,12 +27,9 @@ def hit(text="Net pay is $2,145.30.", file="pay.pdf", page=1, rerank=0.9, displa
 
 
 class FakeKB:
-    def __init__(self, hits):
+    def __init__(self, hits, empty=False):
         self._hits = hits
-
-    @property
-    def is_empty(self):
-        return False
+        self.is_empty = empty
 
     def retrieve(self, query, top_k, files=None, mode="hybrid_rerank"):
         self.last_query = query
@@ -197,6 +194,26 @@ class TestFollowUps(unittest.TestCase):
         self.assertEqual(len(stub.prompts), 2, "one call to rewrite, one to answer")
         self.assertEqual(kb.last_query, "Does overtime appear on the statement?")
         self.assertIn("Searched for:", out)
+
+
+class TestNothingRetrieved(unittest.TestCase):
+    """An empty result set must explain itself rather than look like a gap in the documents."""
+
+    def test_a_file_filter_that_matches_nothing_says_so(self):
+        StubLLM().install(self)
+        out = final(answer_stream(FakeKB([]), "net pay?", files=["w2.pdf"]))
+        self.assertIn("w2.pdf", out)
+        self.assertIn("file filter", out)
+        self.assertNotIn(IDK, out)
+
+    def test_an_unfiltered_search_with_no_results_still_refuses(self):
+        StubLLM().install(self)
+        out = final(answer_stream(FakeKB([]), "net pay?"))
+        self.assertIn(IDK, out)
+
+    def test_an_empty_knowledge_base_asks_for_an_upload(self):
+        out = final(answer_stream(FakeKB([], empty=True), "net pay?"))
+        self.assertIn("Process & Index", out)
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ The original Colab notebook export is kept in `legacy/full_rag_ui_colab.py`.
 | `rag/knowledge_base.py` | Chunking, vector + BM25 indexes, hybrid retrieval, re-ranking, persistence |
 | `rag/llm.py` | llama.cpp model loading (via Hugging Face cache) and streaming chat |
 | `rag/answer.py` | Follow-up rewriting, context budgeting, prompt, citation parsing |
-| `tests/` | Unit tests (60); `python -m unittest discover -s tests` |
+| `tests/` | Unit tests (63); `python -m unittest discover -s tests` |
 | `tools/sync_notebook.py` | Rewrites the notebook's embedded copy of each module from disk |
 | `experiments/haystack_50/` | Needle-in-a-haystack retrieval experiment and its results |
 
@@ -105,7 +105,7 @@ Common settings (full list in `rag/config.py`):
 ## Tests
 
 ```bash
-python -m unittest discover -s tests        # 60 tests, ~15 s, no GPU and no LLM needed
+python -m unittest discover -s tests        # 63 tests, ~20 s, no GPU and no LLM needed
 ```
 
 They cover PDF cleaning (headers, footers, hyphenation, OCR fallback — the OCR tests skip

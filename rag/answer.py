@@ -170,8 +170,14 @@ def answer_stream(
 
     hits = kb.retrieve(standalone, top_k, files, mode)
     if not hits:
-        # Nothing was retrieved at all, so there is nothing to ground an answer in.
-        yield IDK + note
+        # Nothing was retrieved, so there is nothing to ground an answer in. With a file filter on,
+        # that is almost always the filter's doing rather than a genuine gap in the documents, and
+        # "I don't know" would send the user looking for the wrong problem.
+        if files:
+            yield ("⚠️ Nothing matched inside " + ", ".join(f"**{f}**" for f in files)
+                   + ". Clear the file filter to search every document." + note)
+        else:
+            yield IDK + note
         return
 
     best = hits[0].rerank_score
