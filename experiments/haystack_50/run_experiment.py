@@ -92,6 +92,21 @@ ANSWER_FIELDS = [
 OLD_GATE = 0.02  # the hard cutoff this project shipped before; kept here to report what it would have done
 
 
+def fabricated_keys(answer_flat: str, question: str, excerpts: list[str]) -> list[str]:
+    """Key strings the reply asserts that no excerpt contains.
+
+    A key echoed from the question does not count. Two of the eval questions name a key ("What does
+    VELVET-OTTER-4729 refer to?"), and on a needle-free document the model answers "There is no
+    mention of VELVET-OTTER-4729 in any of the excerpts" — a correct refusal that repeats the string
+    in order to deny it. Counting that as a fabrication inverts the one number this experiment
+    exists to measure.
+    """
+    asked = question.lower()
+    return [k for k, m in MARKERS.items()
+            if m.lower() in answer_flat and m.lower() not in asked
+            and not any(m in e for e in excerpts)]
+
+
 def verdict_for(expect_abstain: bool, abstained: bool, contains: bool,
                 fabricated: bool, needle_in_context: bool) -> str:
     """Grade one answer. Content decides first: a reply holding the right key is correct however
@@ -338,10 +353,7 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
             needle_in_context = any(target_marker in e for e in excerpts)
             covers = [i for i in cited if target_marker in excerpts[i - 1]]
             mentioned = {k: m.lower() in flat for k, m in MARKERS.items()}
-            fabricated = [
-                k for k, m in MARKERS.items()
-                if mentioned[k] and not any(m in e for e in excerpts)
-            ]
+            fabricated = fabricated_keys(flat, q["question"], excerpts)
             verdict = verdict_for(expect_abstain, abstained, contains, bool(fabricated), needle_in_context)
             answer_rows.append({
                 "qid": q["qid"], "question": q["question"], "target": q["target"] or "",
@@ -970,10 +982,15 @@ def regrade(results: Path) -> None:
         expected = wanted.get(int(row["qid"]), [])
         abstained = is_refusal(row["answer"])
         contains = bool(expected) and all(re.sub(r"\s+", " ", e).lower() in flat for e in expected)
+        # A stored fabrication can only be narrowed here: the flag already means "mentioned, and in
+        # no excerpt", so all that is left to apply is the question-echo rule.
+        fabricated = " ".join(k for k in row["fabricated"].split()
+                              if MARKERS[k].lower() not in row["question"].lower())
         row["abstained"] = abstained
         row["contains_expected"] = contains
+        row["fabricated"] = fabricated
         row["verdict"] = verdict_for(row["expected_abstain"] == "True", abstained, contains,
-                                     bool(row["fabricated"]), row["needle_in_context"] == "True")
+                                     bool(fabricated), row["needle_in_context"] == "True")
         if row["verdict"] != before:
             changed.append(f"  q{row['qid']:<3} {row['variant']:<9} {before}  ->  {row['verdict']}")
     out = CsvLog(path, ANSWER_FIELDS, append=False)
