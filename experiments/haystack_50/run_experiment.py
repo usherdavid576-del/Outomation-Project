@@ -97,9 +97,11 @@ def verdict_for(expect_abstain: bool, abstained: bool, contains: bool,
     """Grade one answer. Content decides first: a reply holding the right key is correct however
     it is worded, and only then does it matter whether it reads as a refusal."""
     if expect_abstain:
-        if abstained:
-            return "pass"
-        return "FAIL fabricated" if fabricated else "FAIL answered"
+        # Fabrication decides before wording: "I don't know ... However, the key is VELVET-OTTER-4729"
+        # opens as a refusal and is still a made-up answer.
+        if fabricated:
+            return "FAIL fabricated"
+        return "pass" if abstained else "FAIL answered"
     if contains:
         return "pass"
     if abstained:
