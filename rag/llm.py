@@ -5,7 +5,7 @@ import glob
 import logging
 import os
 import threading
-from typing import Iterator, Optional
+from typing import Iterator
 
 
 def _preload_pip_cuda_libs() -> None:
@@ -32,23 +32,27 @@ def _preload_pip_cuda_libs() -> None:
                     pass
 
 
-_preload_pip_cuda_libs()
-
-from llama_cpp import Llama  # noqa: E402  (must come after the preload above)
-
-from .config import CONFIG  # noqa: E402
+from .config import CONFIG
 
 log = logging.getLogger(__name__)
 
-_llm: Optional[Llama] = None
+_llm = None  # llama_cpp.Llama, loaded on first use
 _load_lock = threading.Lock()
 _generate_lock = threading.Lock()  # a llama.cpp context must not be used by two threads at once
 
 
-def get_llm() -> Llama:
+def get_llm():
+    """Load the model on first use.
+
+    llama_cpp is imported here, not at module import, so retrieval, evaluation and the test suite
+    work without a llama.cpp build installed.
+    """
     global _llm
     with _load_lock:
         if _llm is None:
+            _preload_pip_cuda_libs()
+            from llama_cpp import Llama
+
             kwargs = dict(n_ctx=CONFIG.n_ctx, n_gpu_layers=CONFIG.n_gpu_layers, verbose=False)
             if CONFIG.n_threads > 0:
                 kwargs["n_threads"] = CONFIG.n_threads

@@ -31,7 +31,28 @@ CONVERSATION:
 
 FOLLOW-UP QUESTION: {question}"""
 
-_CITATION = re.compile(r"\[(\d+)\]")
+_NUMBER_LIST = r"\d+(?:\s*(?:,|;|/|&|and|to|[-–—])\s*\d+)*"
+_BRACKETS = re.compile(rf"\[\s*({_NUMBER_LIST})\s*\]")      # [1] [1][2] [1, 2] [1-3] [1 and 2]
+_LOOSE_CITATION = re.compile(rf"\bexcerpts?\s*#?\s*({_NUMBER_LIST})", re.I)  # "(Excerpt 1)", "excerpts 2 and 3"
+_RANGE = re.compile(r"(\d+)\s*(?:to|[-–—])\s*(\d+)")
+
+
+def parse_citations(answer: str, count: int) -> list[int]:
+    """Excerpt numbers the answer cites, in order, restricted to 1..count.
+
+    Mistral does not always use the `[1]` the prompt asks for; `[1, 2]`, `[1-3]` and "(Excerpt 1)"
+    all mean the same thing, and reading only `[1]` silently reported an answer as uncited.
+    """
+    found: list[int] = []
+    for group in _BRACKETS.findall(answer) + _LOOSE_CITATION.findall(answer):
+        expanded = _RANGE.sub(lambda m: " ".join(str(n) for n in _span(m)), group)
+        found += [int(n) for n in re.findall(r"\d+", expanded)]
+    return sorted({n for n in found if 1 <= n <= count})
+
+
+def _span(match: re.Match) -> range:
+    start, end = int(match.group(1)), int(match.group(2))
+    return range(start, end + 1) if 0 < end - start <= 20 else range(start, start + 1)
 
 
 def page_label(meta: dict) -> str:
@@ -39,15 +60,44 @@ def page_label(meta: dict) -> str:
     return f"p. {start}" if start == end else f"pp. {start}–{end}"
 
 
+def source_label(meta: dict) -> str:
+    """What to show the user: the disambiguated name, so two files called statement.pdf stay apart."""
+    return meta.get("display_name") or meta.get("source_file") or "?"
+
+
 def _is_idk(text: str) -> bool:
-    return IDK.lower().rstrip(".") in text.lower()
+    """True only when the reply *is* a refusal, not when it mentions one.
+
+    A substring test used to treat "The key is X. The expiry date: I don't know ..." as a refusal and
+    drop its sources.
+    """
+    body = re.sub(r"\s+", " ", text).strip().strip('"*_ ').rstrip(".").strip().lower()
+    target = IDK.lower().rstrip(".")
+    return bool(body) and (body == target or (body.startswith(target) and len(body) <= len(target) + 60))
 
 
 # ---------------------------------------------------------------- follow-up questions
 
+_REFERENTIAL = re.compile(
+    r"\b(it|its|it's|they|them|their|that|those|these|this|he|she|his|her|hers|there|"
+    r"same|above|previous|instead|also|too|either|one)\b|^\s*(and|but|what about|how about|why|ok)\b",
+    re.I,
+)
+
+
+def needs_condensing(question: str) -> bool:
+    """Whether a follow-up depends on the conversation, so the extra LLM call is worth its cost.
+
+    On CPU the rewrite costs about as much as the answer itself, and most questions stand alone.
+    """
+    if _REFERENTIAL.search(question):
+        return True
+    return len(question.split()) <= 4  # "overtime?" needs context; a full sentence usually does not
+
+
 def condense_question(question: str, history: list[dict]) -> str:
     """Turn "what about overtime?" into a standalone question using recent chat turns."""
-    if not CONFIG.condense_followups or not history:
+    if not CONFIG.condense_followups or not history or not needs_condensing(question):
         return question
     turns = []
     for msg in history[-6:]:
@@ -74,7 +124,7 @@ def build_prompt(question: str, hits: list[Hit]) -> tuple[str, list[Hit]]:
     used: list[Hit] = []
     blocks: list[str] = []
     for hit in hits:
-        block = f"[{len(used) + 1}] ({hit.meta.get('source_file')}, {page_label(hit.meta)})\n{hit.text}"
+        block = f"[{len(used) + 1}] ({source_label(hit.meta)}, {page_label(hit.meta)})\n{hit.text}"
         cost = llm.count_tokens(block + "\n\n")
         if cost > budget:
             break
@@ -87,7 +137,7 @@ def build_prompt(question: str, hits: list[Hit]) -> tuple[str, list[Hit]]:
 
 def format_sources(used: list[Hit], answer: str) -> str:
     """List the excerpts the answer actually cited (or all of them, flagged, if it cited none)."""
-    cited = sorted({int(n) for n in _CITATION.findall(answer) if 1 <= int(n) <= len(used)})
+    cited = parse_citations(answer, len(used))
     if cited:
         header, shown = "**Sources cited**", [(i, used[i - 1]) for i in cited]
     else:
@@ -95,7 +145,7 @@ def format_sources(used: list[Hit], answer: str) -> str:
     lines = [header]
     for i, hit in shown:
         rel = f" · relevance {hit.relevance:.2f}" if hit.relevance is not None else ""
-        lines.append(f"- [{i}] {hit.meta.get('source_file')}, {page_label(hit.meta)}{rel}")
+        lines.append(f"- [{i}] {source_label(hit.meta)}, {page_label(hit.meta)}{rel}")
     return "\n".join(lines)
 
 
@@ -119,14 +169,22 @@ def answer_stream(
 
     hits = kb.retrieve(standalone, top_k, files, mode)
     if not hits:
+        # Nothing was retrieved at all, so there is nothing to ground an answer in.
         yield IDK + note
         return
 
     best = hits[0].rerank_score
-    if best is not None and best < CONFIG.min_rerank_score:
-        # Nothing relevant enough: skip the (slow) LLM call entirely rather than invite a guess.
-        yield f"{IDK}\n\n_(Best match scored {best:.2f}, below the {CONFIG.min_rerank_score:.2f} relevance cutoff.)_{note}"
+    # A hard cutoff here refuses before the model ever sees the excerpts. Measured on 450 questions
+    # whose answer *had* been retrieved, the old 0.02 cutoff refused 18.9% of them — the score is a
+    # poor absolute measure of relevance (a misspelled question scores near zero with the right
+    # excerpt at rank 1). It is off by default; when it is on, say so plainly.
+    if best is not None and CONFIG.min_rerank_score > 0 and best < CONFIG.min_rerank_score:
+        yield (f"{IDK}\n\n_(Not sent to the model: the best match scored {best:.3f}, below the "
+               f"{CONFIG.min_rerank_score:.3f} cutoff set by RAG_MIN_RERANK_SCORE.)_{note}")
         return
+    if best is not None and best < CONFIG.low_confidence_score:
+        note = ("\n\n_Weak keyword/semantic match (top excerpt scored "
+                f"{best:.3f}); check the cited pages._" + note)
 
     prompt, used = build_prompt(standalone, hits)
     if not used:

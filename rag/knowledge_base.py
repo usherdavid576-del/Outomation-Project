@@ -1,11 +1,13 @@
 """Chunking, the vector + keyword indexes, and hybrid retrieval with cross-encoder re-ranking."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
 import threading
 from dataclasses import dataclass
+from itertools import count
 from typing import Callable, Optional
 
 import numpy as np
@@ -27,11 +29,14 @@ RETRIEVAL_MODES = ("dense", "hybrid", "hybrid_rerank")
 _init_lock = threading.Lock()
 _splitter: Optional[SentenceSplitter] = None
 _reranker = None
+# Whether the cross-encoder already returns probabilities (it applies a sigmoid itself) or raw logits.
+# Decided once, from the loaded model, so a score never depends on what else was in its batch.
+_rerank_is_probability = True
 
 
 def init_models() -> None:
     """Load the embedding model, its tokenizer-based splitter and the re-ranker (if enabled)."""
-    global _splitter, _reranker
+    global _splitter, _reranker, _rerank_is_probability
     with _init_lock:
         if _splitter is None:
             from transformers import AutoTokenizer
@@ -43,7 +48,11 @@ def init_models() -> None:
             # We call llama.cpp directly; this stops LlamaIndex from ever defaulting to OpenAI.
             Settings.llm = None
             # Measure chunks with the embedding model's own tokenizer so no chunk exceeds its 512-token limit.
-            tokenizer = AutoTokenizer.from_pretrained(CONFIG.embed_model)
+            # model_max_length is raised for this counting-only instance: the splitter hands it a whole
+            # document at once, and at the model's real 512 the tokenizer logs a "will result in indexing
+            # errors" warning about text it is only measuring. The embedding model loads its own
+            # tokenizer and still truncates at 512.
+            tokenizer = AutoTokenizer.from_pretrained(CONFIG.embed_model, model_max_length=10_000_000)
             _splitter = SentenceSplitter(
                 chunk_size=CONFIG.chunk_size,
                 chunk_overlap=CONFIG.chunk_overlap,
@@ -53,11 +62,16 @@ def init_models() -> None:
             from sentence_transformers import CrossEncoder
 
             _reranker = CrossEncoder(CONFIG.reranker_model)
+            activation = (getattr(_reranker, "activation_fn", None)
+                          or getattr(_reranker, "default_activation_function", None))
+            _rerank_is_probability = type(activation).__name__.lower() == "sigmoid"
+            log.info("Re-ranker %s returns %s", CONFIG.reranker_model,
+                     "probabilities" if _rerank_is_probability else "logits (a sigmoid is applied)")
 
 
 # ---------------------------------------------------------------- chunking
 
-def chunk_document(doc: ParsedDocument) -> list[TextNode]:
+def chunk_document(doc: ParsedDocument, display_name: str = "") -> list[TextNode]:
     """Split a document into overlapping chunks that may span page breaks, tagging each with its page range."""
     assert _splitter is not None, "call init_models() first"
     sep = "\n\n"
@@ -86,6 +100,9 @@ def chunk_document(doc: ParsedDocument) -> list[TextNode]:
         meta = {
             "doc_id": doc.doc_id,
             "source_file": doc.source_file,
+            # What the user sees. Two uploads can share a file name; citations and the file filter
+            # must still tell them apart, so the second one becomes "statement.pdf (2)".
+            "display_name": display_name or doc.source_file,
             "page_start": pages[0],
             "page_end": pages[-1],
             "chunk_index": i,
@@ -139,6 +156,59 @@ class Hit:
         return self.rerank_score if self.rerank_score is not None else self.dense_score
 
 
+def unique_display_name(file_name: str, taken: set[str]) -> str:
+    """`statement.pdf` with `statement.pdf` already indexed -> `statement (2).pdf`.
+
+    Two uploads can share a file name; citations and the file filter must still tell them apart.
+    """
+    if file_name not in taken:
+        return file_name
+    stem, dot, extension = file_name.rpartition(".")
+    base, suffix = (stem, dot + extension) if dot else (file_name, "")
+    return next(f"{base} ({i}){suffix}" for i in count(2) if f"{base} ({i}){suffix}" not in taken)
+
+
+MANIFEST = "rag_manifest.json"
+
+
+def _manifest() -> dict:
+    return {
+        "embed_model": CONFIG.embed_model,
+        "embed_query_instruction": CONFIG.embed_query_instruction,
+        "chunk_size": CONFIG.chunk_size,
+        "chunk_overlap": CONFIG.chunk_overlap,
+    }
+
+
+def _check_manifest(persist_dir: str) -> None:
+    """Refuse to reuse an index built with different embedding settings.
+
+    Vectors from another embedding model are not comparable, and nothing about the stored index says
+    which model wrote them, so the failure would otherwise be silently bad search results.
+    """
+    path = os.path.join(persist_dir, MANIFEST)
+    if not os.path.exists(path):
+        log.warning("%s has no %s; assuming it matches the current settings", persist_dir, MANIFEST)
+        return
+    with open(path, encoding="utf-8") as fh:
+        stored = json.load(fh)
+    differences = [
+        f"{k}: index has {stored.get(k)!r}, settings say {v!r}"
+        for k, v in _manifest().items() if stored.get(k) != v
+    ]
+    if differences:
+        raise RuntimeError(
+            f"{persist_dir} was built with different settings (" + "; ".join(differences) + "). "
+            "Point RAG_PERSIST_DIR somewhere else, restore the old settings, or delete the folder "
+            "and re-index."
+        )
+
+
+def _write_manifest(persist_dir: str) -> None:
+    with open(os.path.join(persist_dir, MANIFEST), "w", encoding="utf-8") as fh:
+        json.dump(_manifest(), fh, indent=2)
+
+
 class KnowledgeBase:
     """One searchable collection of documents. Optionally persisted to disk."""
 
@@ -152,6 +222,7 @@ class KnowledgeBase:
         self._bm25_ids: list[str] = []
 
         if persist_dir and os.path.exists(os.path.join(persist_dir, "docstore.json")):
+            _check_manifest(persist_dir)
             storage = StorageContext.from_defaults(persist_dir=persist_dir)
             self._index = load_index_from_storage(storage)
             self._nodes = dict(self._index.docstore.docs.items())
@@ -165,24 +236,31 @@ class KnowledgeBase:
         return not self._nodes
 
     def documents(self) -> dict[str, str]:
-        """doc_id -> file name."""
-        return {n.metadata["doc_id"]: n.metadata["source_file"] for n in self._nodes.values()}
+        """doc_id -> display name (the file name, made unique if two uploads share one)."""
+        return {
+            n.metadata["doc_id"]: n.metadata.get("display_name") or n.metadata["source_file"]
+            for n in self._nodes.values()
+        }
 
     def source_files(self) -> list[str]:
+        """Display names, for the file filter. One entry per indexed document."""
         return sorted(set(self.documents().values()))
 
     def add(self, docs: list[ParsedDocument]) -> tuple[list[ParsedDocument], int, list[str]]:
         """Index new documents incrementally. Returns (added_docs, chunks_added, duplicate_file_names)."""
         with self._lock:
             known = self.documents()
+            taken = set(known.values())
             added, duplicates, new_nodes = [], [], []
             for doc in docs:
                 if doc.doc_id in known:
                     duplicates.append(doc.source_file)
                     continue
-                known[doc.doc_id] = doc.source_file
+                display = unique_display_name(doc.source_file, taken)
+                taken.add(display)
+                known[doc.doc_id] = display
                 added.append(doc)
-                new_nodes.extend(chunk_document(doc))
+                new_nodes.extend(chunk_document(doc, display))
 
             if new_nodes:
                 if self._index is None:
@@ -193,6 +271,7 @@ class KnowledgeBase:
                 self._rebuild_keyword_index()
                 if self.persist_dir:
                     self._index.storage_context.persist(persist_dir=self.persist_dir)
+                    _write_manifest(self.persist_dir)
             return added, len(new_nodes), duplicates
 
     def _rebuild_keyword_index(self) -> None:
@@ -239,7 +318,10 @@ class KnowledgeBase:
             allowed = set(files) if files else None
 
             def keep(node: TextNode) -> bool:
-                return allowed is None or node.metadata.get("source_file") in allowed
+                if allowed is None:
+                    return True
+                meta = node.metadata
+                return (meta.get("display_name") or meta.get("source_file")) in allowed
 
             # With a file filter, score every chunk (cheap at this scale) so the filter can't starve results.
             pool = len(self._nodes) if allowed else max(CONFIG.candidate_pool, top_k)
@@ -268,7 +350,7 @@ class KnowledgeBase:
             scores = np.asarray(
                 _reranker.predict([(query, n.get_content()) for n in candidates]), dtype=float
             )
-            if scores.min() < 0 or scores.max() > 1:  # raw logits on some library versions -> probabilities
+            if not _rerank_is_probability:  # raw logits on some library versions -> probabilities
                 scores = 1.0 / (1.0 + np.exp(-scores))
             order = np.argsort(-scores)[:top_k]
             return [

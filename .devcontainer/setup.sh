@@ -12,4 +12,16 @@ pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cp
 echo ">> Installing project requirements (llama-cpp-python compiles from source; takes a few minutes)"
 pip install --no-cache-dir -r requirements.txt
 
+# The chunker splits sentences with NLTK, which otherwise downloads this on the first upload — and
+# fails there on a machine with no internet access, long after setup appeared to succeed.
+echo ">> Pre-downloading the NLTK sentence data the chunker needs"
+python - <<'PY' || echo "   (download failed; the first upload will retry)"
+import nltk
+for package in ("punkt_tab", "stopwords"):
+    nltk.download(package, quiet=True)
+PY
+
+echo ">> Running the test suite"
+python -m unittest discover -s tests -q || echo "   (tests failed — see above)"
+
 echo ">> Done. Run:  python app.py   (the Mistral model, ~4.4 GB, downloads on first start)"

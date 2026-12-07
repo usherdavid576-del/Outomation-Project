@@ -71,8 +71,16 @@ RETRIEVAL_FIELDS = [
     "score_valid", "score_revoked", "top1_score", "top1_dense", "top1_rerank", "gate_fired",
     "top1_page", "query_s", "top_ids",
 ]
-ANSWER_FIELDS = ["trial", "variant", "repeat", "qid", "question", "target", "expected_abstain", "abstained",
-                 "gated", "contains_expected", "verdict", "answer_s", "answer"]
+ANSWER_FIELDS = [
+    "trial", "variant", "repeat", "qid", "question", "target", "expected_abstain",
+    "abstained", "gated", "contains_expected", "verdict",
+    # Was the key string the question asks about actually in the excerpts the model was given?
+    "needle_in_context", "cited", "cited_covers_needle", "uncited",
+    # A key string asserted that was not in any excerpt: a fabrication, not a retrieval miss.
+    "fabricated", "mentions_valid", "mentions_revoked",
+    "top1_rerank", "old_gate_would_refuse", "excerpts_used", "prompt_tokens", "answer_s", "answer",
+]
+OLD_GATE = 0.02  # the hard cutoff this project shipped before; kept here to report what it would have done
 
 
 # ============================================================================ haystack construction
@@ -275,28 +283,59 @@ def run_haystack(pdf: Path, questions: list[dict], gold_pages: dict[str, int] | 
 
     answer_rows = []
     if answers:
-        from rag.answer import IDK, SOURCES_SEPARATOR, answer_stream
+        from rag import llm
+        from rag.answer import IDK, SOURCES_SEPARATOR, _is_idk, answer_stream, build_prompt, parse_citations
 
-        idk = re.sub(r"\s+", " ", IDK).strip().lower().rstrip(".")
         for q in questions:
+            # The same deterministic retrieval the pipeline will do, so we know what the model was
+            # shown and can tell a fabrication from a retrieval miss.
+            hits = kb.retrieve(q["question"], config.default_top_k)
+            prompt, used = build_prompt(q["question"], hits)
+            excerpts = [h.text for h in used]
+            top1 = hits[0].rerank_score if hits else None
+
             t = time.perf_counter()
             final = ""
             for final in answer_stream(kb, q["question"], top_k=config.default_top_k):
                 pass
-            body = re.sub(r"\s+", " ", final.split(SOURCES_SEPARATOR, 1)[0]).strip().lower()
-            abstained = idk in body
+            elapsed = time.perf_counter() - t
+
+            body = final.split(SOURCES_SEPARATOR, 1)[0]
+            flat = re.sub(r"\s+", " ", body).strip().lower()
+            abstained = _is_idk(body)
             expect_abstain = gold_pages is None or q["target"] is None
-            contains = all(re.sub(r"\s+", " ", e).lower() in body for e in q["answer_contains"])
+            contains = bool(q["answer_contains"]) and all(
+                re.sub(r"\s+", " ", e).lower() in flat for e in q["answer_contains"]
+            )
+            cited = parse_citations(body, len(used))
+            target_marker = MARKERS.get(q["target"] or "", "\x00")
+            needle_in_context = any(target_marker in e for e in excerpts)
+            covers = [i for i in cited if target_marker in excerpts[i - 1]]
+            mentioned = {k: m.lower() in flat for k, m in MARKERS.items()}
+            fabricated = [
+                k for k, m in MARKERS.items()
+                if mentioned[k] and not any(m in e for e in excerpts)
+            ]
             if expect_abstain:
-                verdict = "pass" if abstained else "FAIL answered"
+                verdict = "pass" if abstained else ("FAIL fabricated" if fabricated else "FAIL answered")
+            elif abstained:
+                verdict = "FAIL refused (answer was in context)" if needle_in_context else "refused (not retrieved)"
             else:
-                verdict = "pass" if contains and not abstained else ("FAIL abstained" if abstained else "FAIL wrong")
+                verdict = "pass" if contains else "FAIL wrong"
             answer_rows.append({
                 "qid": q["qid"], "question": q["question"], "target": q["target"] or "",
-                "expected_abstain": expect_abstain, "abstained": abstained, "gated": "relevance cutoff" in final,
-                "contains_expected": contains, "verdict": verdict,
-                "answer_s": round(time.perf_counter() - t, 2), "answer": final,
+                "expected_abstain": expect_abstain, "abstained": abstained,
+                "gated": "RAG_MIN_RERANK_SCORE" in final, "contains_expected": contains, "verdict": verdict,
+                "needle_in_context": needle_in_context, "cited": " ".join(map(str, cited)),
+                "cited_covers_needle": bool(covers), "uncited": not cited,
+                "fabricated": " ".join(fabricated), "mentions_valid": mentioned["valid"],
+                "mentions_revoked": mentioned["revoked"],
+                "top1_rerank": round(top1, 6) if top1 is not None else None,
+                "old_gate_would_refuse": (top1 < OLD_GATE) if top1 is not None else None,
+                "excerpts_used": len(used), "prompt_tokens": llm.count_tokens(prompt),
+                "answer_s": round(elapsed, 2), "answer": final,
             })
+            print(f"    q{q['qid']:<2} {verdict:<36} {elapsed:6.1f}s", flush=True)
     return info, rows, answer_rows
 
 
@@ -393,7 +432,9 @@ def run(args) -> None:
         cache.enabled = False
         if reranker:
             reranker.enabled = False
-        info, rows, arows = run_haystack(ORIGINAL_PDF, questions, dict(ORIGINAL_PAGES), kbm, CONFIG, args.answers)
+        print(f"original repeat {rep}…", flush=True)
+        info, rows, arows = run_haystack(ORIGINAL_PDF, questions, dict(ORIGINAL_PAGES), kbm, CONFIG,
+                                         args.answers and rep == 1)
         extra = {"seed": "", "depth_stratum": "", "valid_page": ORIGINAL_PAGES["valid"], "valid_line": "",
                  "revoked_page": ORIGINAL_PAGES["revoked"], "revoked_line": "", "render_s": 0,
                  "embed_cache_hits": 0, "embed_cache_misses": 0}
@@ -426,8 +467,9 @@ def run(args) -> None:
                 if (str(trial), variant, "1") in done:
                     continue
                 h0, m0 = cache.hits, cache.misses
+                print(f"  trial {trial} {variant}…", flush=True)
                 info, rows, arows = run_haystack(paths[variant], questions, gold if variant == "needle" else None,
-                                                 kbm, CONFIG, args.answers)
+                                                 kbm, CONFIG, args.answers and trial < args.answer_trials)
                 extra = {
                     "seed": seed, "depth_stratum": strata[trial],
                     "valid_page": placement["valid"][0], "valid_line": placement["valid"][1] + 1,
@@ -760,27 +802,91 @@ def summarize(results: Path, k: int = 5) -> None:
             md.append(f"| {mode} | {pct(hit(m, 1))} | {pct(hit(m))} | {mrr(m):.3f} |")
         md.append("")
 
-    ans = [{kk: (_num(v) if kk not in ("question", "answer", "target", "verdict") else v) for kk, v in r.items()}
+    text_cols = ("question", "answer", "target", "verdict", "cited", "fabricated")
+    ans = [{kk: (_num(v) if kk not in text_cols else v) for kk, v in r.items()}
            for r in read_csv(results / "answers.csv")]
     if ans:
-        md += ["## 8. LLM answers (--answers)", "",
-               "| haystack | questions | expected | n | pass | abstained | gated before the LLM |",
-               "|---|---|---|---|---|---|---|"]
-        out["answers"] = []
+        answerable = [a for a in ans if not a["expected_abstain"]]
+        unanswerable = [a for a in ans if a["expected_abstain"]]
+        md += [
+            f"## 8. LLM answers ({len(ans)} generations, Mistral-7B-Instruct-v0.2 Q4_K_M on CPU)", "",
+            "Every question reached the model: the hard relevance cutoff is off by default now, so a "
+            "refusal here is the model's own decision, not the gate's.", "",
+            "| haystack | questions | n | answered correctly | refused | fabricated a key |",
+            "|---|---|---|---|---|---|",
+        ]
+        out["answers"] = {"by_group": []}
         for variant in ("original", "needle", "control"):
-            for expect in (False, True):
+            for expect, label in ((False, "answerable"), (True, "unanswerable")):
                 sel = [a for a in ans if a["variant"] == variant and a["expected_abstain"] == expect]
                 if not sel:
                     continue
-                row = {"variant": variant, "expected_abstain": expect, "n": len(sel),
-                       "pass": mean(a["verdict"] == "pass" for a in sel),
-                       "abstained": mean(bool(a["abstained"]) for a in sel),
-                       "gated": mean(bool(a["gated"]) for a in sel)}
-                out["answers"].append(row)
-                md.append(f"| {variant} | {'unanswerable' if expect else 'answerable'} | "
-                          f"{'I don’t know' if expect else 'the key'} | {row['n']} | {pct(row['pass'])} | "
-                          f"{pct(row['abstained'])} | {pct(row['gated'])} |")
+                row = {
+                    "variant": variant, "questions": label, "n": len(sel),
+                    "pass": mean(a["verdict"] == "pass" for a in sel),
+                    "refused": mean(bool(a["abstained"]) for a in sel),
+                    "fabricated": mean(bool(a["fabricated"]) for a in sel),
+                }
+                out["answers"]["by_group"].append(row)
+                correct = pct(row["pass"]) if not expect else "—"
+                md.append(f"| {variant} | {label} | {row['n']} | {correct} | {pct(row['refused'])} | "
+                          f"{pct(row['fabricated'])} |")
         md.append("")
+        if answerable:
+            in_context = [a for a in answerable if a["needle_in_context"]]
+            refused_wrongly = [a for a in in_context if a["abstained"]]
+            would_block = [a for a in answerable if a["old_gate_would_refuse"] and a["verdict"] == "pass"]
+            cited_ok = [a for a in in_context if not a["abstained"] and a["cited_covers_needle"]]
+            out["answers"]["detail"] = {
+                "answerable": len(answerable),
+                "answer_was_in_context": len(in_context),
+                "refused_despite_context": len(refused_wrongly),
+                "refused_despite_context_rate": mean(a["abstained"] for a in in_context) if in_context else None,
+                "correct_answers_the_old_gate_would_have_blocked": len(would_block),
+                "cited_the_excerpt_holding_the_answer": mean(
+                    a["cited_covers_needle"] for a in in_context if not a["abstained"]
+                ) if in_context else None,
+                "uncited_rate": mean(a["uncited"] for a in answerable if not a["abstained"]),
+            }
+            d = out["answers"]["detail"]
+            md += [
+                "On the answerable questions:",
+                "",
+                f"- The excerpts the model was given actually held the answer in {len(in_context)} of "
+                f"{len(answerable)} cases.",
+                f"- Of those, the model refused anyway in **{len(refused_wrongly)}** "
+                f"({pct(d['refused_despite_context_rate'] or 0)}): refusals the gate is no longer "
+                "responsible for.",
+                f"- The old 0.02 cutoff would have blocked **{len(would_block)}** answers that are in "
+                "fact correct.",
+                f"- When it answered from a context holding the answer, it cited the right excerpt "
+                f"{pct(d['cited_the_excerpt_holding_the_answer'] or 0)} of the time; "
+                f"{pct(d['uncited_rate'])} of answers carried no citation at all.",
+                "",
+            ]
+        if unanswerable:
+            fabs = [a for a in unanswerable if a["fabricated"]]
+            out["answers"]["unanswerable"] = {
+                "n": len(unanswerable),
+                "refused": mean(a["abstained"] for a in unanswerable),
+                "fabricated": mean(bool(a["fabricated"]) for a in unanswerable),
+                "examples": [a["answer"][:200] for a in fabs[:3]],
+            }
+            md += [
+                "On the questions the documents cannot answer (the reason the refusal path exists):",
+                "",
+                f"- {len(unanswerable)} such questions; the model refused "
+                f"{pct(out['answers']['unanswerable']['refused'])} of them.",
+                f"- It stated a key that was **not** in its excerpts in {len(fabs)} "
+                f"({pct(out['answers']['unanswerable']['fabricated'])}).",
+                "",
+            ]
+        times = [a["answer_s"] for a in ans]
+        prompts = [a["prompt_tokens"] for a in ans if a["prompt_tokens"]]
+        out["answers"]["timing"] = {"median_s": median(times), "max_s": max(times),
+                                    "median_prompt_tokens": median(prompts) if prompts else None}
+        md += [f"Answer latency: median {median(times):.0f} s, worst {max(times):.0f} s, for a median "
+               f"prompt of {median(prompts):.0f} tokens on 4 CPU cores.", ""]
 
     hn = [h for h in hay if h["variant"] == "needle"]
     hc = [h for h in hay if h["variant"] == "control"]
@@ -821,6 +927,8 @@ def main() -> None:
     p.add_argument("--save-pdfs", default="", help="keep the generated PDFs in this folder (~1 MB each)")
     p.add_argument("--resume", action="store_true", help="skip haystacks already in results/haystacks.csv")
     p.add_argument("--answers", action="store_true", help="also run the LLM on every question and grade it")
+    p.add_argument("--answer-trials", type=int, default=2,
+                   help="how many trials get graded answers (~4 min per answer on 4 CPU cores)")
     p.add_argument("--summarize", action="store_true", help="only rebuild summary.md/json from existing CSVs")
     args = p.parse_args()
     if args.summarize:
