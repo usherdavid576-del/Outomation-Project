@@ -49,15 +49,34 @@ claims. See `experiments/haystack_50/README.md` for the result.
 
 ## 3. "CPU inference is slower → reduced max token output"
 
-The trade-off is stated backwards for this workload. On a CPU, a RAG answer spends most of its time
-**reading the prompt**, not writing the answer: the five retrieved excerpts plus instructions have
-to be ingested before the first output token appears. Measured on this container, a 1,655-token
-prompt spent **227 s of a 237 s answer** on prompt ingestion (~7 tokens/s), with generation
-running at roughly 3 tokens/s on the remainder.
+The lever does not reach the cost, and the reason is worth stating precisely rather than as a
+slogan. Fitting answer time against both token counts over 52 graded answers on this container:
 
-Capping `max_tokens` therefore trims the small end of the cost. The levers that actually move CPU
-latency are the ones that shrink the prompt — fewer excerpts (`RAG_TOP_K`), smaller chunks — or
-moving off CPU entirely. `RAG_RERANKER=""` also helps, at a quality cost.
+```
+answer_s = 0.0775 x prompt_tokens  +  0.385 x generated_tokens  -  42      (R^2 = 0.57)
+           77 s per 1,000 prompt tokens      2.6 generated tokens/s
+```
+
+At the median observed prompt of 1,958 tokens and the median answer of 23 tokens, that is **152 s
+of prompt against 9 s of generation** — the prompt costs about seventeen times what the answer does.
+
+The interesting part is *why*, because it is not the obvious reason. A generated token is **five
+times more expensive** than a prompt token (0.385 s vs 0.0775 s); there are simply **85 times more
+prompt tokens**. Volume beats unit cost by a wide margin.
+
+Which makes `max_tokens` not merely a weak lever but an inert one here. The answers this pipeline
+produces are short — **median 23 generated tokens, longest 52** — against a `RAG_MAX_TOKENS` default
+of 512. The cap is never what stops the model, so lowering it cannot save time. The levers that do
+move CPU latency are the ones that shrink the prompt: fewer excerpts (`RAG_TOP_K`), smaller chunks,
+`RAG_RERANKER=""` at a quality cost, or a GPU.
+
+Read the fit with its limits. The prompt sizes span only 1,215–2,221 tokens, so it says nothing
+about prompts outside that band. R² of 0.57 leaves real variance unexplained, and the −42 s
+intercept is not physical: it absorbs llama.cpp reusing the cached prefix that consecutive calls
+share, so the *marginal* cost of a token is what these coefficients measure, not the cost of
+ingesting a prompt cold. An earlier single cold measurement on this same container put prefill at
+~7 tokens/s rather than the ~13 implied here, which is consistent with caching helping the
+repeated-call case and is the more likely figure for a first question after startup.
 
 ## 4. "Pipeline is modular and ready for scaling"
 
