@@ -1,8 +1,11 @@
 """Central settings. Every value can be overridden with an environment variable (RAG_*)."""
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
 
 
 def _str(name: str, default: str) -> str:
@@ -97,8 +100,29 @@ def _validate(config: Config) -> None:
         problems.append("RAG_N_CTX must leave room for RAG_MAX_TOKENS plus the prompt")
     if not 0.0 <= config.min_rerank_score <= 1.0:
         problems.append("RAG_MIN_RERANK_SCORE must be between 0 and 1")
+    if not 0.0 <= config.low_confidence_score <= 1.0:
+        problems.append("RAG_LOW_CONFIDENCE_SCORE must be between 0 and 1")
+    if not 0.0 <= config.ocr_image_coverage <= 1.0:
+        problems.append("RAG_OCR_IMAGE_COVERAGE is a fraction of the page: it must be between 0 and 1")
+    if config.max_pages < 1:
+        problems.append("RAG_MAX_PAGES must be at least 1")
+    if config.max_upload_mb < 1:
+        problems.append("RAG_MAX_UPLOAD_MB must be at least 1")
+    if config.max_tokens < 1:
+        problems.append("RAG_MAX_TOKENS must be at least 1")
+    if config.temperature < 0:
+        problems.append("RAG_TEMPERATURE must not be negative")
+    if config.ocr_dpi < 72:
+        problems.append("RAG_OCR_DPI below 72 is below screen resolution; Tesseract needs 200+")
     if problems:
         raise ValueError("Bad configuration: " + "; ".join(problems))
+    # Not an error, because the limit belongs to the embedding model and that is configurable: with
+    # the default BGE models anything past 512 tokens is silently dropped from the vector, so the
+    # tail of every chunk becomes unsearchable while BM25 still matches it.
+    if config.chunk_size > 512:
+        log.warning("RAG_CHUNK_SIZE=%d: most sentence-transformer models truncate at 512 tokens, "
+                    "which would make the end of each chunk invisible to vector search.",
+                    config.chunk_size)
 
 
 CONFIG = Config()
