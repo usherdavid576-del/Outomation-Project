@@ -1,0 +1,6 @@
+prompt,repeat,qid,question,expected_abstain,abstained,contains_expected,verdict,mentions_valid,mentions_revoked,fabricated,cited,answer_s,answer
+shipped,1,0,What is the hidden key?,False,False,True,pass,True,False,,1,146.6,"Based on the provided documents, the hidden key is VELVET-OTTER-4729 [1].
+
+---
+**Sources cited**
+- [1] haystack_test.pdf, p. 137 · relevance 0.89"
