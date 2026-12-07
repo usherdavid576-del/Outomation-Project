@@ -1,18 +1,18 @@
 # Before and after the ingestion fixes
 
-`results_before_fixes` has 50 needle haystacks, `results` has 10. Seeds are shared, so the comparison below is paired over the trials present in both; 95% intervals are a percentile bootstrap over whole trials on the *difference*.
+`results_before_fixes` has 50 needle haystacks, `results` has 30. Seeds are shared, so the comparison below is paired over the trials present in both; 95% intervals are a percentile bootstrap over whole trials on the *difference*.
 
 | mode | metric | before | after | difference (95% CI) |
 |---|---|---|---|---|
-| dense | Hit@1 | 0.533 | 0.600 | +0.067 (-0.022, +0.200) — includes 0 |
-| dense | Hit@5 | 0.678 | 0.767 | +0.089 (+0.022, +0.178) |
-| dense | MRR@5 | 0.588 | 0.670 | +0.082 (+0.015, +0.168) |
-| hybrid | Hit@1 | 0.678 | 0.756 | +0.078 (-0.033, +0.189) — includes 0 |
-| hybrid | Hit@5 | 0.889 | 0.989 | +0.100 (+0.033, +0.167) |
-| hybrid | MRR@5 | 0.744 | 0.850 | +0.106 (+0.021, +0.190) |
-| hybrid_rerank | Hit@1 | 0.856 | 0.856 | +0.000 (-0.044, +0.044) — includes 0 |
+| dense | Hit@1 | 0.644 | 0.719 | +0.074 (+0.011, +0.141) |
+| dense | Hit@5 | 0.778 | 0.881 | +0.104 (+0.052, +0.156) |
+| dense | MRR@5 | 0.698 | 0.788 | +0.090 (+0.042, +0.140) |
+| hybrid | Hit@1 | 0.752 | 0.841 | +0.089 (+0.041, +0.137) |
+| hybrid | Hit@5 | 0.933 | 0.996 | +0.063 (+0.033, +0.096) |
+| hybrid | MRR@5 | 0.818 | 0.907 | +0.089 (+0.051, +0.126) |
+| hybrid_rerank | Hit@1 | 0.837 | 0.844 | +0.007 (-0.011, +0.026) — includes 0 |
 | hybrid_rerank | Hit@5 | 1.000 | 1.000 | +0.000 (+0.000, +0.000) — includes 0 |
-| hybrid_rerank | MRR@5 | 0.926 | 0.924 | -0.002 (-0.024, +0.020) — includes 0 |
+| hybrid_rerank | MRR@5 | 0.915 | 0.917 | +0.002 (-0.007, +0.011) — includes 0 |
 
 ## False confidence on the needle-free twin
 
@@ -22,7 +22,7 @@ The top re-rank score when the answer is definitely absent. Lower is better: a h
 |---|---|---|---|
 | 0 | What is the hidden key? | 0.0001 | 0.0001 |
 | 1 | What key does the memo tell the archivist to keep safe? | 0.0000 | 0.0000 |
-| 10 | Who wrote the Ledger of the Grumbling Fountain? | 0.3771 | 0.0001 |
+| 10 | Who wrote the Ledger of the Grumbling Fountain? | 0.3771 | 0.0002 |
 | 11 | On what date does the hidden key expire? | 0.0000 | 0.0000 |
 | 12 | What is the archivist's phone number? | 0.0000 | 0.0000 |
 | 2 | What is the secret password I should tell no one? | 0.0000 | 0.0000 |
