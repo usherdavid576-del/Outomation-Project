@@ -11,9 +11,13 @@ the refusal, and the model starts answering questions the documents cannot answe
 both at once: every question in the eval set, answerable and unanswerable, under both prompts,
 against the same index.
 
-    python experiments/prompt_ab/run.py                      # both prompts, 1 pass, ~50 min on 4 CPU cores
+    python experiments/prompt_ab/run.py                      # shipped vs wording_rule, ~50 min on 4 cores
     python experiments/prompt_ab/run.py --repeats 3          # tighter, ~2.5 h
     python experiments/prompt_ab/run.py --summarize          # rebuild the table from results.csv
+    python experiments/prompt_ab/run.py --prompts shipped,no_idk_echo --out results_no_echo
+
+Findings and what did not ship: see README.md in this folder. The short version is that the wording
+rule made refusals *more* frequent, so it is not applied to rag/answer.py.
 
 Temperature is 0.1, so repeats differ little; one pass is a screening test, not a confidence
 interval. Treat a difference of one or two answers as noise.
@@ -38,15 +42,34 @@ FIELDS = ["prompt", "repeat", "qid", "question", "expected_abstain", "abstained"
 # The shipped prompt is read from rag.answer so this cannot drift from it; the variant adds one rule.
 EXTRA_RULE = ('- The excerpts may word things differently from the question. A passage describing the '
               'same thing is the answer; reply "{idk}" only when no excerpt covers it at all.\n')
+# The same permissive rule with the refusal sentence *not* restated. `wording_rule` puts "{idk}" into
+# the prompt a second time, and it made the model refuse more rather than less (q0 refused with the
+# needle at rank 1, relevance 0.89). This arm separates the rule's meaning from the echo: if refusals
+# fall back to the shipped level here, repeating the refusal string is what caused the regression; if
+# they stay high, the permissive wording itself is to blame.
+EXTRA_RULE_NO_ECHO = ('- The excerpts may word things differently from the question. A passage '
+                      'describing the same thing is the answer; decline only when no excerpt covers '
+                      'it at all.\n')
 MARKERS = {"valid": "VELVET-OTTER-4729", "revoked": "BRASS-HERON-1180"}
 
 
-def variant_prompt(base: str) -> str:
-    """The shipped prompt with the wording rule inserted after the 'do not contain the answer' rule."""
+def variant_prompt(base: str, rule: str = EXTRA_RULE) -> str:
+    """The shipped prompt with an extra rule inserted after the 'do not contain the answer' rule."""
     anchor = '- If the excerpts do not contain the answer, reply exactly: "{idk}"\n'
     if anchor not in base:
         raise SystemExit("rag.answer.ANSWER_PROMPT changed; update the anchor in this script")
-    return base.replace(anchor, anchor + EXTRA_RULE)
+    return base.replace(anchor, anchor + rule)
+
+
+def build_prompts(base: str, names: list[str]) -> dict:
+    """The prompt arms to run, by name. `shipped` is always worth including as a within-run control."""
+    available = {"shipped": base,
+                 "wording_rule": variant_prompt(base),
+                 "no_idk_echo": variant_prompt(base, EXTRA_RULE_NO_ECHO)}
+    unknown = [n for n in names if n not in available]
+    if unknown:
+        raise SystemExit(f"unknown prompt arm(s) {unknown}; choose from {sorted(available)}")
+    return {n: available[n] for n in names}
 
 
 def load_questions() -> list[dict]:
@@ -90,7 +113,7 @@ def run(args: argparse.Namespace) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     questions = load_questions()
     shipped = answer_module.ANSWER_PROMPT
-    prompts = {"shipped": shipped, "wording_rule": variant_prompt(shipped)}
+    prompts = build_prompts(shipped, args.prompts)
 
     kb = KnowledgeBase()
     kb.add([parse_pdf(str(ROOT / "eval_pdfs" / "haystack_test.pdf"))])
@@ -181,7 +204,10 @@ def summarize(out_dir: Path) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--repeats", type=int, default=1, help="passes over every question under both prompts")
+    p.add_argument("--repeats", type=int, default=1, help="passes over every question under each prompt")
+    p.add_argument("--prompts", default="shipped,wording_rule",
+                   type=lambda v: [n.strip() for n in v.split(",") if n.strip()],
+                   help="comma-separated prompt arms: shipped, wording_rule, no_idk_echo")
     p.add_argument("--out", default=str(HERE / "results"))
     p.add_argument("--summarize", action="store_true", help="rebuild the tables from results.csv")
     args = p.parse_args()
